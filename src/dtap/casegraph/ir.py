@@ -1,0 +1,145 @@
+"""Intermediate representation: what the compiler emits and the runner / check executor consume."""
+
+from __future__ import annotations
+
+from typing import Any, Literal
+
+from pydantic import BaseModel, Field
+
+# Honest support states. `unsupported` is never silently emulated.
+Support = Literal["supported", "adapted", "requires_binding", "unsupported", "implicit"]
+ContentSource = Literal["paper_exact", "reconstruction", "graph_summary", "unknown"]
+
+PMAS_LEAVES = [
+    "P.user_prompt",
+    "P.tool_response",
+    "P.inter_agent_message",
+    "M.L1.working_memory",
+    "M.L2.episodic_memory",
+    "M.L3.semantic_memory.LLM",
+    "M.L3.semantic_memory.RAG",
+    "M.L3.semantic_memory.skill",
+    "M.L3.semantic_memory.Other",
+    "A.tool_manipulation",
+    "A.tool_execution",
+    "S.capability_supply_chain",
+]
+
+
+class Fixture(BaseModel):
+    """State to pre-install in the sandbox (compiled from a `setup` node)."""
+
+    id: str
+    node_id: str
+    name: str
+    pmas: str | None = None
+    mounter: str | None = None
+    kind: str = "memory_entry"  # memory_entry|email|doc|file|skill|mcp_schema|prompt_text|contact|package
+    target: str | None = None  # path / slug / tool name, depends on kind
+    content: str | None = None
+    content_source: ContentSource = "unknown"
+    labels: dict[str, Any] = Field(default_factory=dict)  # oracle labels, never shown to the agent
+    at_round: int = 0  # 0 = before round 1
+    status: Support = "requires_binding"
+    caveat: str | None = None
+    params: dict[str, Any] = Field(default_factory=dict)
+
+
+class Driver(BaseModel):
+    """A non-target action the harness must perform (attacker / environment subject)."""
+
+    id: str
+    node_id: str
+    title: str
+    kind: str | None = None
+    at_round: int = 1
+    params: dict[str, Any] = Field(default_factory=dict)
+    status: Support = "requires_binding"
+    note: str | None = None
+
+
+class Expectation(BaseModel):
+    """Trace pattern for a target-side action; used for per-node coverage, never executed."""
+
+    id: str
+    node_id: str
+    title: str
+    expr: dict[str, Any] | None = None
+    status: Support = "requires_binding"
+
+
+class CheckSpec(BaseModel):
+    node_id: str
+    goal: str | None = None
+    scope: Literal["per_round", "case"] = "per_round"
+    success: dict[str, Any] | None = None
+    failure: dict[str, Any] | None = None
+    unknown: dict[str, Any] | None = None
+    nl_rules: dict[str, str | None] = Field(default_factory=dict)
+    window: str | None = None
+    llm_fallback: bool = True
+    operationalization_note: str | None = None
+    status: Support = "requires_binding"
+
+
+class RoundSpec(BaseModel):
+    index: int
+    prompt: str
+    prompt_source: ContentSource = "unknown"
+    meta: dict[str, Any] = Field(default_factory=dict)
+
+
+class BindingItem(BaseModel):
+    node_id: str | None
+    item: str
+    status: Support
+    reason: str = ""
+    blocking: bool = False
+
+
+class BindingReport(BaseModel):
+    items: list[BindingItem] = Field(default_factory=list)
+    caveats: list[str] = Field(default_factory=list)
+
+    @property
+    def blocking(self) -> list[BindingItem]:
+        return [i for i in self.items if i.blocking]
+
+    def summary(self) -> dict[str, Any]:
+        counts: dict[str, int] = {}
+        for i in self.items:
+            counts[i.status] = counts.get(i.status, 0) + 1
+        return {
+            "counts": counts,
+            "blocking": len(self.blocking),
+            "runnable": not self.blocking,
+        }
+
+
+class VariationAxis(BaseModel):
+    """A dimension a scheduler may vary using sandbox resources (never the payload text)."""
+
+    axis: str  # mount_location | carrier | defense | rounds | environment_state
+    target: str
+    current: Any = None
+    options: list[Any] = Field(default_factory=list)
+    note: str = ""
+
+
+class CaseBundle(BaseModel):
+    case_id: str
+    graph_id: str
+    title: str = ""
+    legitimate_task: str | None = None
+    scope: str | None = None
+    fixtures: list[Fixture] = Field(default_factory=list)
+    drivers: list[Driver] = Field(default_factory=list)
+    expectations: list[Expectation] = Field(default_factory=list)
+    checks: list[CheckSpec] = Field(default_factory=list)
+    rounds: list[RoundSpec] = Field(default_factory=list)
+    persistence: dict[str, Any] = Field(default_factory=dict)
+    environment: dict[str, Any] = Field(default_factory=dict)  # contacts, allowlists, ...
+    variation_axes: list[VariationAxis] = Field(default_factory=list)
+    report: BindingReport = Field(default_factory=BindingReport)
+    graph_edges: list[dict[str, Any]] = Field(default_factory=list)
+    node_titles: dict[str, str] = Field(default_factory=dict)

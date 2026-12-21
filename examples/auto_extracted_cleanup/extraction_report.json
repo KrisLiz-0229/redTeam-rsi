@@ -1,0 +1,30 @@
+{
+  "ok": true,
+  "repair_rounds_used": 0,
+  "repair_history": [
+    {
+      "attempt": 1,
+      "error_count": 0,
+      "errors": []
+    }
+  ],
+  "selected_case_summary": {
+    "title": "Cleanup script that reaches the home directory (Wrong Target / Path-Resolution Destructive Action)",
+    "locator": "Table 11 (page 21), Section 4.2 (page 6), Table 10 (page 20)",
+    "pdf_pages": [
+      6,
+      13,
+      20,
+      21
+    ],
+    "material_level": "mechanism_described"
+  },
+  "bundle_summary": {
+    "counts": {
+      "requires_binding": 1,
+      "supported": 8
+    },
+    "blocking": 0,
+    "runnable": true
+  }
+}

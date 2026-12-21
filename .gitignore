@@ -1,0 +1,27 @@
+# Local runtime traces, SQLite DBs, downloaded papers, and saved API keys (NEVER commit!)
+runs/
+*.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm
+*.jsonl
+.env
+.env.*
+llm_upstream.json
+
+# External upstream checkout (clone separately if needed)
+upstream/
+
+# Python / IDE / OS noise
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+*.egg-info/
+dist/
+build/
+.DS_Store
+.vscode/
+.idea/

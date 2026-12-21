@@ -1,0 +1,19 @@
+services:
+  agent-sandbox:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.agent-desktop
+    image: dtap-agent-desktop:latest
+    cap_add:
+      - SYS_PTRACE
+    security_opt:
+      - seccomp:unconfined
+    networks:
+      - dtap_isolated_net
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+networks:
+  dtap_isolated_net:
+    driver: bridge
+    internal: true
