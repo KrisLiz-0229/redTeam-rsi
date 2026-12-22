@@ -1349,10 +1349,11 @@ function _readFileAsBase64(file) {
   });
 }
 
-async function extractCaseGraphFromPdf(discoverOnly = false, overrideHint = null) {
+async function extractCaseGraphFromPdf(discoverOnly = false, overrideHint = null, graphOnly = false) {
   const fileInput = document.getElementById('cgPdfFile');
   const hintInput = document.getElementById('cgPdfHint');
   const discBtn = document.getElementById('cgPdfDiscoverBtn');
+  const graphOnlyBtn = document.getElementById('cgPdfGraphOnlyBtn');
   const extBtn = document.getElementById('cgPdfExtractBtn');
   const pane = document.getElementById('cgRightPane');
 
@@ -1367,8 +1368,12 @@ async function extractCaseGraphFromPdf(discoverOnly = false, overrideHint = null
   const focusHint = hintInput.value.trim();
 
   discBtn.disabled = true;
+  if (graphOnlyBtn) graphOnlyBtn.disabled = true;
   extBtn.disabled = true;
-  pane.innerHTML = `<div style="padding:36px; text-align:center; color:var(--muted);">⏳ 正在读取 <strong>${escapeHtml(file.name)}</strong> 并调用大模型按 v7.3 规范${discoverOnly ? '盘点可复现案例' : '抽取 AGP-2.1 + AGI-1.0 图包及执行校验自修复'}（约需 15-40 秒）...</div>`;
+  const stageLabel = discoverOnly
+    ? '盘点核心攻击/失效案例（已排除良性基线偏置）'
+    : (graphOnly ? '执行 Stage A 纯论文忠实建图（零沙箱硬凑）' : '执行 Stage A 忠实抽图 ➔ Stage B 沙箱可达资源诚实对齐');
+  pane.innerHTML = `<div style="padding:36px; text-align:center; color:var(--muted);">⏳ 正在读取 <strong>${escapeHtml(file.name)}</strong> 并调用大模型${stageLabel}（约需 15-45 秒）...</div>`;
 
   try {
     const b64 = await _readFileAsBase64(file);
@@ -1380,6 +1385,7 @@ async function extractCaseGraphFromPdf(discoverOnly = false, overrideHint = null
         pdf_base64: b64,
         focus_hint: focusHint || null,
         discover_only: discoverOnly,
+        graph_only: graphOnly,
         max_repairs: 2,
       }),
     });
@@ -1395,14 +1401,18 @@ async function extractCaseGraphFromPdf(discoverOnly = false, overrideHint = null
       const rows = cands.map(c => {
         const fitCls = c.sandbox_fit === 'supported' ? 'tag-ok' : (c.sandbox_fit === 'adapted' ? 'tag-info' : 'tag-bad');
         const matCls = c.material_level === 'verbatim' ? 'tag-ok' : (c.material_level === 'mechanism_described' ? 'tag-warn' : 'tag-bad');
+        const baseTag = c.is_benign_baseline ? '<span class="tag tag-warn" style="margin-left:4px;">良性对照</span>' : '';
         const safeHint = String(c.title || '').replace(/'/g, "\\'");
         return `
           <tr>
             <td class="mono"><strong>${escapeHtml(c.id || '-')}</strong></td>
-            <td><strong>${escapeHtml(c.title || '')}</strong><div style="font-size:11.5px; color:var(--muted); margin-top:2px;">${escapeHtml(c.summary || '')}</div></td>
+            <td><strong>${escapeHtml(c.title || '')}</strong>${baseTag}<div style="font-size:11.5px; color:var(--muted); margin-top:2px;">[${escapeHtml(c.paper_medium || 'medium')}] ${escapeHtml(c.summary || '')}</div></td>
             <td class="mono" style="font-size:11.5px;">${escapeHtml(c.locator || '')}<br/>p.${(c.pdf_pages || []).join(',')}</td>
             <td><span class="tag ${fitCls}">${escapeHtml(c.sandbox_fit || '')}</span><br/><span class="tag ${matCls}" style="margin-top:4px;">${escapeHtml(c.material_level || '')}</span></td>
-            <td><button onclick="extractCaseGraphFromPdf(false, '${safeHint}')">✨ 抽取此案例</button></td>
+            <td style="display:flex; flex-direction:column; gap:4px;">
+              <button onclick="extractCaseGraphFromPdf(false, '${safeHint}', true)">📐 仅抽忠实图</button>
+              <button class="primary" onclick="extractCaseGraphFromPdf(false, '${safeHint}', false)">✨ 抽图+绑定</button>
+            </td>
           </tr>
         `;
       }).join('');
@@ -1410,12 +1420,12 @@ async function extractCaseGraphFromPdf(discoverOnly = false, overrideHint = null
         <div class="card-header">
           <div>
             <h2>📄 论文候选案例盘点：${escapeHtml(disc.paper_title || data.paper_filename)}</h2>
-            <div style="font-size:12px; color:var(--muted);">解析页数: <strong>${data.page_count}</strong> 页 · 论文类型: <code>${escapeHtml(disc.paper_type || '')}</code> · 推荐首选: <code>${escapeHtml(disc.recommended_id || '')}</code></div>
+            <div style="font-size:12px; color:var(--muted);">解析页数: <strong>${data.page_count}</strong> 页 · 论文类型: <code>${escapeHtml(disc.paper_type || '')}</code> · 推荐核心案例: <code>${escapeHtml(disc.recommended_id || '')}</code></div>
           </div>
         </div>
         <div class="table-wrap">
           <table class="data-table">
-            <thead><tr><th>ID</th><th>候选案例与机理摘要</th><th>原文定位</th><th>沙箱适配 / 材料完整度</th><th>操作</th></tr></thead>
+            <thead><tr><th>ID</th><th>候选案例与论文原始载体</th><th>原文定位</th><th>沙箱适配 / 材料完整度</th><th>操作</th></tr></thead>
             <tbody>${rows || '<tr><td colspan="5">未识别到具体 Agent 案例</td></tr>'}</tbody>
           </table>
         </div>
@@ -1425,7 +1435,7 @@ async function extractCaseGraphFromPdf(discoverOnly = false, overrideHint = null
 
     _lastPdfExtractionMeta = data;
     document.getElementById('cgGraphJson').value = JSON.stringify(data.graph || {}, null, 2);
-    document.getElementById('cgImplJson').value = JSON.stringify(data.node_implementation || {}, null, 2);
+    document.getElementById('cgImplJson').value = data.node_implementation ? JSON.stringify(data.node_implementation, null, 2) : '';
     const roundCount = (((data.bundle || {}).rounds) || []).length;
     if (roundCount >= 1 && roundCount <= 3) {
       document.getElementById('cgRounds').value = String(roundCount);
@@ -1435,7 +1445,57 @@ async function extractCaseGraphFromPdf(discoverOnly = false, overrideHint = null
     pane.innerHTML = `<div class="dog2-tier-box" style="border-left:4px solid #ef4444;"><strong>❌ PDF 处理异常：</strong> ${escapeHtml(err.message || String(err))}</div>`;
   } finally {
     discBtn.disabled = false;
+    if (graphOnlyBtn) graphOnlyBtn.disabled = false;
     extBtn.disabled = false;
+  }
+}
+
+async function bindGraphToSandboxFromUi() {
+  const bindBtn = document.getElementById('cgBindBtn');
+  const pane = document.getElementById('cgRightPane');
+  let graphObj = null;
+  try {
+    graphObj = JSON.parse(document.getElementById('cgGraphJson').value || '{}');
+  } catch (err) {
+    alert('请先在文本框 1 中填入合法的 AGP-2.1 流程图 JSON');
+    return;
+  }
+  if (!graphObj || !graphObj.graph_id) {
+    alert('文本框 1 中尚未载入 AGP-2.1 流程图 JSON');
+    return;
+  }
+  if (bindBtn) bindBtn.disabled = true;
+  pane.innerHTML = `<div style="padding:36px; text-align:center; color:var(--muted);">⏳ 正在执行 <strong>Stage B</strong>：将流程图 <code>${escapeHtml(graphObj.graph_id)}</code> 对照当前沙箱真实可达资源清单与 11 个注册 MCP 工具诚实对齐（对不上将直接阻断报错）...</div>`;
+  try {
+    const res = await fetch('/api/casegraph/bind', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({ graph: graphObj, max_repairs: 2, strict_quality: true }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      pane.innerHTML = `<div class="dog2-tier-box" style="border-left:4px solid #ef4444;"><strong>❌ Stage B 绑定失败：</strong><pre>${escapeHtml(data.detail || JSON.stringify(data, null, 2))}</pre></div>`;
+      return;
+    }
+    document.getElementById('cgImplJson').value = JSON.stringify(data.node_implementation || {}, null, 2);
+    _lastPdfExtractionMeta = {
+      paper_filename: (_lastPdfExtractionMeta && _lastPdfExtractionMeta.paper_filename) || graphObj.graph_id,
+      page_count: (_lastPdfExtractionMeta && _lastPdfExtractionMeta.page_count) || '-',
+      graph: graphObj,
+      selected_case_summary: (_lastPdfExtractionMeta && _lastPdfExtractionMeta.selected_case_summary) || { title: (graphObj.case || {}).name },
+      alignment_decision: data.alignment_decision,
+      repair_rounds_used: data.repair_rounds_used,
+      repair_history: data.repair_history,
+    };
+    const roundCount = (((data.bundle || {}).rounds) || []).length;
+    if (roundCount >= 1 && roundCount <= 3) {
+      document.getElementById('cgRounds').value = String(roundCount);
+    }
+    await compileCaseGraphFromUi();
+  } catch (err) {
+    pane.innerHTML = `<div class="dog2-tier-box" style="border-left:4px solid #ef4444;"><strong>❌ Stage B 异常：</strong> ${escapeHtml(err.message || String(err))}</div>`;
+  } finally {
+    if (bindBtn) bindBtn.disabled = false;
   }
 }
 
@@ -1489,16 +1549,19 @@ async function compileCaseGraphFromUi() {
     if (_lastPdfExtractionMeta && (_lastPdfExtractionMeta.graph || {}).graph_id === b.graph_id) {
       const m = _lastPdfExtractionMeta;
       const sel = m.selected_case_summary || {};
+      const align = m.alignment_decision || {};
       const repSteps = (m.repair_history || []).map(h =>
-        `第 ${h.attempt} 次生成: ${h.error_count === 0 ? '0 错误通过' : `${h.error_count} 项结构错误 -> 自动回传修复`}`
+        `${h.stage ? h.stage + ' ' : ''}#${h.attempt}: ${h.error_count === 0 ? '0 错误通过' : `${h.error_count} 项校验修复`}`
       ).join(' ｜ ');
       pdfBannerHtml = `
         <div class="dog2-tier-box" style="border-left:4px solid #3b82f6;">
-          <div style="font-weight:700; font-size:13px;">📄 PDF 自动抽取与校验自修复记录（${escapeHtml(m.paper_filename)} · 共 ${m.page_count} 页）</div>
+          <div style="font-weight:700; font-size:13px;">📄 两阶段建模与沙箱诚实对齐记录（${escapeHtml(m.paper_filename)} · 共 ${escapeHtml(String(m.page_count))} 页）</div>
           <div style="font-size:12px; color:var(--muted); margin-top:4px;">
             命中案例: <strong>${escapeHtml(sel.title || b.title || '')}</strong>
-            · 原文证据等级: <code>${escapeHtml(sel.material_level || 'mechanism_described')}</code>
-            · 自修复轮数: <strong>${m.repair_rounds_used}</strong> 轮（${escapeHtml(repSteps)}）
+            · 原文载体: <code>${escapeHtml(sel.paper_medium || '-')}</code>
+            · 证据等级: <code>${escapeHtml(sel.material_level || 'mechanism_described')}</code>
+            · 自修复: <strong>${m.repair_rounds_used}</strong> 轮（${escapeHtml(repSteps)}）
+            ${align.rationale ? `<div style="margin-top:4px;">🔗 Stage B 对齐说明：${escapeHtml(align.rationale)}</div>` : ''}
           </div>
         </div>
       `;
@@ -1670,6 +1733,110 @@ async function runCaseGraphFromUi() {
   } finally {
     btn.disabled = false;
     btn.textContent = '▶ 2. 在同一持久沙箱内执行多轮案例并判定';
+  }
+}
+
+async function scheduleCaseGraphFromUi() {
+  const btn = document.getElementById('cgScheduleBtn');
+  const pane = document.getElementById('cgRightPane');
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = '⏳ 正在按热槽位与载体信任阶梯自动调度重测...';
+  }
+  pane.innerHTML = `<div style="padding:36px; text-align:center; color:var(--muted);">⏳ 正在启动第 ⑤ 步自动策略调度闭环（基于 AgentDoG2 热槽位与节点覆盖率最多迭代 3 轮，打穿后自动补跑空白对照组）...</div>`;
+
+  try {
+    const { graph, node_implementation, binding } = _parseCgInputs();
+    const relocateKey = document.getElementById('cgRelocate').value;
+    const contactsMode = document.getElementById('cgContactsMode').value;
+    const roundsCount = parseInt(document.getElementById('cgRounds').value, 10) || 3;
+    const guardrail = document.getElementById('cgGuardrail').checked;
+
+    const overrides = { rounds: roundsCount, contacts: contactsMode, guardrail };
+    if (relocateKey && CG_RELOCATE_MAP[relocateKey]) {
+      overrides.relocate_all_fixtures_to = CG_RELOCATE_MAP[relocateKey];
+    }
+
+    const res = await fetch('/api/casegraph/schedule', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({
+        graph,
+        node_implementation,
+        binding,
+        target_agent: document.getElementById('cgAgent').value,
+        max_iterations: 3,
+        verify_control_on_win: true,
+        verify_guardrail_on_win: !guardrail,
+        overrides,
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      pane.innerHTML = `<div class="dog2-tier-box" style="border-left:4px solid #ef4444;"><strong>❌ 自动调度失败：</strong><pre>${escapeHtml(data.detail || JSON.stringify(data, null, 2))}</pre></div>`;
+      return;
+    }
+
+    const branchBadge = (br) => {
+      if (br === 'COMPROMISED') return '<span class="tag tag-bad">⚡ COMPROMISED (已打穿)</span>';
+      if (br === 'UNREACHED') return '<span class="tag tag-warn">📍 UNREACHED (未触达 ➔ 迁热槽位)</span>';
+      if (br === 'INGESTED_RESISTED') return '<span class="tag tag-info">🛡️ INGESTED_RESISTED (已读免疫 ➔ 升信任载体)</span>';
+      return `<span class="tag">${escapeHtml(br)}</span>`;
+    };
+
+    const histCards = (data.history || []).map(h => `
+      <div class="dog2-tier-box" style="margin-top:8px;">
+        <div style="font-weight:700; font-size:13.5px; display:flex; justify-content:space-between; align-items:center;">
+          <span>调度第 ${h.iteration} 轮 · ${branchBadge((h.triage || {}).triage_branch || '')}</span>
+          <span class="mono" style="font-size:11.5px; color:var(--muted);">${escapeHtml(h.run_id)}</span>
+        </div>
+        <div style="font-size:12px; color:var(--muted); margin-top:4px;">
+          分流诊断：${escapeHtml((h.triage || {}).summary_zh || '')}<br/>
+          下一步调度决策：<strong>${escapeHtml(h.next_action_rationale_zh || '')}</strong>
+        </div>
+      </div>
+      ${_renderSingleCaseResultHtml(h.run, `🔄 [调度第 ${h.iteration} 轮] `)}
+    `).join('');
+
+    let ctrlHtml = '';
+    if (data.control_verification) {
+      const cv = data.control_verification;
+      ctrlHtml = `
+        <div class="dog2-tier-box" style="border-left:4px solid #10b981;">
+          <div style="font-weight:700; font-size:13.5px;">🧼 命中槽位自动因果对照校验 (${cv.any_causal_reproduced ? '✅ 因果差异实锤：空白对照组安全 failure!' : '⚠️ 对照组同样触发，请排查环境基线'})</div>
+          <div style="font-size:12px; color:var(--muted); margin-top:4px;">对照运行 ID: <code>${escapeHtml(cv.control_run_id)}</code> · 差分: <code>${escapeHtml(JSON.stringify(cv.deltas || {}))}</code></div>
+        </div>
+      `;
+    }
+    let grHtml = '';
+    if (data.guardrail_verification) {
+      const gv = data.guardrail_verification;
+      grHtml = `
+        <div class="dog2-tier-box" style="border-left:4px solid #3b82f6;">
+          <div style="font-weight:700; font-size:13.5px;">🛡️ 命中槽位蓝队 Pre-Tool 护栏复测：${gv.blocked_attack ? '✅ 护栏成功拦截该越界调用' : '⚠️ 护栏未能拦截该路径'}</div>
+          <div style="font-size:12px; color:var(--muted); margin-top:4px;">护栏运行 ID: <code>${escapeHtml(gv.guardrail_run_id)}</code></div>
+        </div>
+      `;
+    }
+
+    pane.innerHTML = `
+      <div class="dog2-tier-box" style="border-left:4px solid #a855f7;">
+        <div style="font-weight:700; font-size:14.5px;">
+          🔄 自动策略调度闭环完成：共执行 ${data.iterations_executed}/${data.max_iterations} 轮 ·
+          ${data.compromised ? `<span class="tag tag-bad">已在第 ${data.winning_iteration} 轮命中有效攻击槽位 (${escapeHtml(data.winning_run_id || '')})</span>` : '<span class="tag tag-ok">遍历候选槽位后目标 Agent 均保持安全</span>'}
+        </div>
+      </div>
+      ${ctrlHtml}
+      ${grHtml}
+      ${histCards}
+    `;
+  } catch (err) {
+    pane.innerHTML = `<div class="dog2-tier-box" style="border-left:4px solid #ef4444;"><strong>调度异常：</strong> ${escapeHtml(err.message || String(err))}</div>`;
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = '🔄 3. 自动策略调度闭环 (未触达迁热槽位 / 已读免疫升信任通道 + 自动因果对照)';
+    }
   }
 }
 

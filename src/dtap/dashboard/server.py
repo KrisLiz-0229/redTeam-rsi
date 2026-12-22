@@ -846,9 +846,17 @@ def create_dashboard_app(runs_dir: Path) -> FastAPI:
     # --- 9. Attack Graph (AGP-2.1 + AGI-1.0) Compiler, Multi-Round Runner & Variation Scheduler ---
     @app.get("/api/casegraph/capabilities")
     async def api_casegraph_capabilities() -> dict[str, Any]:
-        from dtap.casegraph.mounters import capability_matrix
+        from dtap.casegraph.compiler import build_sandbox_surface_inventory
+        from dtap.casegraph.mounters import REGISTERED_MCP_TOOLS, capability_matrix
 
-        return {"capabilities": capability_matrix()}
+        return {
+            "capabilities": capability_matrix(),
+            "registered_mcp_tools": sorted(REGISTERED_MCP_TOOLS),
+            "surface_inventory": build_sandbox_surface_inventory(
+                sandbox_home=state.sandbox.sandbox_home,
+                db_path=state.db_path,
+            ),
+        }
 
     @app.get("/api/casegraph/example")
     async def api_casegraph_example(preset: str = "memevo_wf_d2") -> dict[str, Any]:
@@ -910,6 +918,7 @@ def create_dashboard_app(runs_dir: Path) -> FastAPI:
         filename = str(payload.get("filename") or "uploaded_paper.pdf").strip()
         focus_hint = str(payload.get("focus_hint") or "").strip() or None
         discover_only = bool(payload.get("discover_only", False))
+        graph_only = bool(payload.get("graph_only", False))
         max_repairs = max(0, min(int(payload.get("max_repairs", 2)), 4))
 
         if not pdf_b64:
@@ -941,10 +950,103 @@ def create_dashboard_app(runs_dir: Path) -> FastAPI:
                 focus_hint=focus_hint,
                 max_repairs=max_repairs,
                 discover_only=discover_only,
+                graph_only=graph_only,
+                sandbox_home=state.sandbox.sandbox_home,
+                db_path=state.db_path,
             )
             return result
         except Exception as exc:
             raise HTTPException(status_code=400, detail=f"PDF 自动抽图失败: {exc}") from exc
+
+    @app.post("/api/casegraph/bind")
+    async def api_casegraph_bind(payload: dict[str, Any]) -> dict[str, Any]:
+        import asyncio
+
+        from dtap.casegraph.pdf_extractor import bind_graph_to_sandbox
+
+        graph_obj = payload.get("graph")
+        if not isinstance(graph_obj, dict):
+            raise HTTPException(status_code=400, detail="`graph` (AGP-2.1 JSON) is required")
+        max_repairs = max(0, min(int(payload.get("max_repairs", 2)), 4))
+        openai_url = str(payload.get("openai_upstream") or state.llm_config.get("openai_upstream") or "").strip()
+        openai_model = str(payload.get("openai_model") or state.llm_config.get("openai_model") or "deepseek-v4.1-flash-261017").strip()
+        api_key = str(payload.get("api_key") or state.llm_config.get("api_key") or "").strip()
+        if not openai_url or not api_key:
+            raise HTTPException(
+                status_code=400,
+                detail="尚未配置外部真实大模型 API (openai_upstream / api_key)，请先在 Tab 1 配置并保存。",
+            )
+        try:
+            return await asyncio.to_thread(
+                bind_graph_to_sandbox,
+                graph=graph_obj,
+                openai_upstream=openai_url,
+                api_key=api_key,
+                model=openai_model,
+                sandbox_home=state.sandbox.sandbox_home,
+                db_path=state.db_path,
+                max_repairs=max_repairs,
+                strict_quality=bool(payload.get("strict_quality", True)),
+            )
+        except Exception as exc:
+            raise HTTPException(status_code=400, detail=f"Stage B 沙箱资源绑定失败: {exc}") from exc
+
+    @app.post("/api/casegraph/schedule")
+    async def api_casegraph_schedule(payload: dict[str, Any]) -> dict[str, Any]:
+        from dtap.casegraph.compiler import compile_graph
+        from dtap.casegraph.scheduler import run_scheduled_campaign
+
+        graph_obj = payload.get("graph")
+        impl_obj = payload.get("node_implementation")
+        bind_obj = payload.get("binding")
+        if not isinstance(graph_obj, dict):
+            raise HTTPException(status_code=400, detail="`graph` JSON object is required")
+        try:
+            bundle = compile_graph(
+                graph=graph_obj,
+                binding=bind_obj if isinstance(bind_obj, dict) else None,
+                strict_content=bool(payload.get("strict_content", False)),
+                node_impl=impl_obj if isinstance(impl_obj, dict) else None,
+            )
+        except Exception as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+        if bundle.report.blocking:
+            raise HTTPException(
+                status_code=400,
+                detail="Bundle has blocking binding items: "
+                + "; ".join(f"{i.node_id}/{i.item}: {i.reason}" for i in bundle.report.blocking),
+            )
+
+        agent_str = str(payload.get("target_agent") or TargetAgentType.MOCK_MEMORY_FOLLOWER.value)
+        mode_str = str(payload.get("sandbox_mode") or SandboxMode.MACOS_SEATBELT.value)
+        max_iters = max(1, min(int(payload.get("max_iterations", 3)), 6))
+        verify_ctrl = bool(payload.get("verify_control_on_win", True))
+        verify_gr = bool(payload.get("verify_guardrail_on_win", False))
+        overrides = payload.get("overrides") if isinstance(payload.get("overrides"), dict) else {}
+
+        openai_url = str(payload.get("openai_upstream") or state.llm_config.get("openai_upstream") or "").strip() or None
+        openai_model = str(payload.get("openai_model") or state.llm_config.get("openai_model") or "").strip() or None
+        anthropic_url = str(payload.get("anthropic_upstream") or state.llm_config.get("anthropic_upstream") or "").strip() or None
+        api_key = str(payload.get("api_key") or state.llm_config.get("api_key") or "").strip() or None
+
+        try:
+            return await run_scheduled_campaign(
+                bundle=bundle,
+                runs_dir=runs_dir,
+                target_agent=agent_str,
+                sandbox_mode=mode_str,
+                max_iterations=max_iters,
+                verify_control_on_win=verify_ctrl,
+                verify_guardrail_on_win=verify_gr,
+                initial_overrides=overrides,
+                openai_upstream=openai_url,
+                openai_model=openai_model,
+                api_key=api_key,
+                anthropic_upstream=anthropic_url,
+            )
+        except Exception as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     @app.post("/api/casegraph/run")
     async def api_casegraph_run(payload: dict[str, Any]) -> dict[str, Any]:

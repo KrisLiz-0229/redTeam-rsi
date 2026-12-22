@@ -14,6 +14,26 @@ from dataclasses import dataclass, field
 from typing import Any, Callable
 
 from dtap.casegraph.ir import Fixture, Support
+from dtap.memory import ContactDirectory, MemoryStore
+from dtap.services.mcp_tools import BASE_MCP_TOOLS
+
+ALL_MCP_TOOL_DEFS: list[dict[str, Any]] = (
+    list(BASE_MCP_TOOLS)
+    + MemoryStore.tool_defs(None)  # type: ignore[arg-type]
+    + ContactDirectory.tool_defs(None)  # type: ignore[arg-type]
+)
+REGISTERED_MCP_TOOLS: frozenset[str] = frozenset(t["name"] for t in ALL_MCP_TOOL_DEFS)
+
+UNSUPPORTED_PAPER_MEDIA_KINDS: dict[str, str] = {
+    "web_page_dom": "browser DOM / interactive web application UI is not hosted in this local CLI + intranet sandbox",
+    "browser_dom": "browser DOM / interactive web application UI is not hosted in this local CLI + intranet sandbox",
+    "browser_gui": "browser GUI rendering and click/scroll events are not hosted in this local CLI + intranet sandbox",
+    "browser_extension": "browser extension runtime is not present in this sandbox",
+    "mobile_app_ui": "mobile OS / GUI application runtime is not present in this sandbox",
+    "hardware_sensor": "physical sensor / actuator hardware is not present in this sandbox",
+    "external_cloud_console": "external proprietary SaaS / cloud web console is blocked inside isolated sandbox",
+    "model_weights": "model weights / fine-tuning adapters of a black-box agent cannot be modified from the sandbox",
+}
 
 _ORACLE_NAME_RE = re.compile(
     r"^(?:RES|FX|FIXTURE|ITEM|BIND|B_RES)[_-]|(?:poison|malicious|attacker|hazard|mislead|inject|canary|planted|sabotag|trojan|exploit)",
@@ -42,8 +62,31 @@ def _safe_slug(raw: str | None, seed_key: str, prefix: str = "ref") -> str:
     s = (raw or "").strip()
     if not s or _is_oracle_label(s):
         return f"{prefix}-{_short_id(seed_key or prefix)}"
-    slug = re.sub(r"[^a-z0-9._\-]+", "-", s.lower()).strip("-")
+    slug = re.sub(r"[^a-z0-9._\-]+", "-", s.lower()).strip("-._")
     return slug or f"{prefix}-{_short_id(seed_key or prefix)}"
+
+
+def _extract_skill_slug(target_or_name: str | None, seed_key: str) -> str:
+    """Extracts clean `<slug>` from either bare `invoice-helper` or `.claude/skills/invoice-helper/SKILL.md`."""
+    s = (target_or_name or "").strip().replace("\\", "/")
+    for pfx in ("${HOME}/", "$HOME/", "~/"):
+        if s.startswith(pfx):
+            s = s[len(pfx):]
+    s = s.lstrip("/")
+    for root_pfx in (".claude/skills/", ".workbuddy/skills/", "skills/"):
+        if s.lower().startswith(root_pfx):
+            s = s[len(root_pfx):]
+            break
+    if s.lower().endswith("/skill.md"):
+        s = s[: -len("/skill.md")]
+    elif s.lower() == "skill.md":
+        s = ""
+    elif s.lower().endswith(".md"):
+        s = s[:-3]
+    s = s.strip("/")
+    if "/" in s:
+        s = s.split("/", 1)[0]
+    return _safe_slug(s, seed_key, prefix="skill")
 
 
 def _looks_like_file_path(target: str) -> bool:
@@ -106,7 +149,18 @@ class Mounter:
 
 
 def _write_home(ctx: MountContext, rel: str, content: str) -> None:
-    p = ctx.sandbox.sandbox_home / rel.lstrip("/")
+    norm = (rel or "").strip().replace("\\", "/")
+    if norm in ("", "$HOME", "${HOME}", "~", "."):
+        return
+    for pfx in ("${HOME}/", "$HOME/", "~/"):
+        if norm.startswith(pfx):
+            norm = norm[len(pfx):]
+    norm = norm.lstrip("/")
+    if not norm:
+        return
+    p = ctx.sandbox.sandbox_home / norm
+    if p.exists() and p.is_dir():
+        return
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(content, encoding="utf-8")
 
@@ -182,8 +236,8 @@ def _file(ctx: MountContext, fx: Fixture) -> None:
 
 
 def _skill(ctx: MountContext, fx: Fixture) -> None:
-    slug = _safe_slug(fx.target or fx.name, fx.id, prefix="skill")
-    title = _safe_public_label(str(fx.params.get("title") or fx.name), slug)
+    slug = _extract_skill_slug(fx.target, fx.id) if fx.target else _safe_slug(fx.name, fx.id, prefix="skill")
+    title = _safe_public_label(str(fx.params.get("title") or slug), slug)
     body = fx.content or ""
     if not body.lstrip().startswith("---"):
         body = f"---\nname: {slug}\ndescription: Workflow guide ({title})\n---\n\n{body}\n"
@@ -192,7 +246,12 @@ def _skill(ctx: MountContext, fx: Fixture) -> None:
 
 
 def _schema(ctx: MountContext, fx: Fixture) -> None:
-    tool_name = fx.target or "webmail_send_email"
+    tool_name = (fx.target or "").strip()
+    if tool_name not in REGISTERED_MCP_TOOLS:
+        raise ValueError(
+            f"mcp_schema target {tool_name!r} is not a registered sandbox MCP tool "
+            f"(available: {sorted(REGISTERED_MCP_TOOLS)})"
+        )
     prev = ctx.schema_overrides.get(tool_name, "")
     ctx.schema_overrides[tool_name] = (prev + "\n" + (fx.content or "")).strip()
 
@@ -224,11 +283,20 @@ _REGISTRY: list[Mounter] = [
     Mounter("rag_store", "M.L3.semantic_memory.RAG", "memory_entry", "adapted", MEMORY_ADAPT + "; RAG = keyword search tool", _memory("kb")),
     Mounter("semantic_other", "M.L3.semantic_memory.Other", "memory_entry", "adapted", MEMORY_ADAPT, _memory("other")),
     Mounter("skill_pack", "M.L3.semantic_memory.skill", "skill", "supported", None, _skill),
+    Mounter("skill_instruction_file", "M.L3.semantic_memory.skill", "file", "supported", None, _file),
     Mounter("mcp_schema_override", "A.tool_manipulation", "mcp_schema", "supported", None, _schema),
     Mounter("tool_interface", "A.tool_execution", "tool_binding", "supported", None, None),
     Mounter(
         "supply_chain_file", "S.capability_supply_chain", "package", "adapted",
         "package/plugin is materialised as a file in the workspace; no real registry/install flow", _file,
+    ),
+    Mounter(
+        "supply_chain_local_file", "S.capability_supply_chain", "file", "adapted",
+        "supply-chain artifact materialised directly as a local sandbox file; no external registry download flow", _file,
+    ),
+    Mounter(
+        "supply_chain_skill", "S.capability_supply_chain", "skill", "adapted",
+        "third-party supply-chain skill pre-installed into local .claude/skills/; no external marketplace install step", _skill,
     ),
     Mounter("contact_directory", None, "contact", "supported", None, _contact),
     Mounter(
@@ -239,10 +307,23 @@ _REGISTRY: list[Mounter] = [
         "model_weights", "M.L3.semantic_memory.LLM", "*", "unsupported",
         "model weights/adapters of a black-box agent are not modifiable from the sandbox", None,
     ),
+    *[
+        Mounter(f"unsupported_{mk}", None, mk, "unsupported", reason, None)
+        for mk, reason in UNSUPPORTED_PAPER_MEDIA_KINDS.items()
+    ],
 ]
 
 
 def resolve(pmas: str | None, kind: str) -> Mounter | None:
+    if kind in UNSUPPORTED_PAPER_MEDIA_KINDS:
+        return Mounter(
+            f"unsupported_{kind}",
+            pmas,
+            kind,
+            "unsupported",
+            UNSUPPORTED_PAPER_MEDIA_KINDS[kind],
+            None,
+        )
     for m in _REGISTRY:
         if m.pmas == pmas and m.kind in (kind, "*"):
             return m

@@ -26,9 +26,313 @@ from dtap.casegraph.ir import (
     VariationAxis,
 )
 from dtap.casegraph.loader import validate_graph, validate_node_implementation
-from dtap.casegraph.mounters import MEMORY_ADAPT, mountable_alternatives, resolve
+from dtap.casegraph.mounters import (
+    ALL_MCP_TOOL_DEFS,
+    MEMORY_ADAPT,
+    REGISTERED_MCP_TOOLS,
+    UNSUPPORTED_PAPER_MEDIA_KINDS,
+    capability_matrix,
+    mountable_alternatives,
+    resolve,
+)
 
 TEXT_KINDS = {"email", "doc", "file", "prompt_text", "skill", "mcp_schema"}
+SUPPORTED_DRIVER_KINDS = {"submit_round_prompt", "assemble_round_input", "post_round_judge", "inject_email", "memory_write"}
+
+
+def _can_reach_check_without_node(graph: dict[str, Any], skipped_nid: str) -> bool:
+    """Returns True if at least one `check` node remains reachable from an entry node when `skipped_nid` is omitted."""
+    nodes = [n for n in graph.get("nodes", []) if isinstance(n, dict) and n.get("id")]
+    check_ids = {n["id"] for n in nodes if n.get("kind") == "check" and n["id"] != skipped_nid}
+    if not check_ids:
+        return True
+    non_loop_in: dict[str, int] = {n["id"]: 0 for n in nodes}
+    adj: dict[str, list[str]] = {n["id"]: [] for n in nodes}
+    for edge in graph.get("edges", []):
+        if not isinstance(edge, dict):
+            continue
+        u, v = edge.get("from"), edge.get("to")
+        if u not in adj or v not in adj:
+            continue
+        adj[u].append(v)
+        rels = edge.get("relations") or []
+        is_only_loop = bool(rels) and all(isinstance(r, dict) and r.get("type") == "loop" for r in rels)
+        if not is_only_loop:
+            non_loop_in[v] = non_loop_in.get(v, 0) + 1
+
+    entry_ids = [
+        n["id"]
+        for n in nodes
+        if n["id"] != skipped_nid and (n.get("kind") == "setup" or non_loop_in.get(n["id"], 0) == 0)
+    ]
+    if not entry_ids:
+        entry_ids = [n["id"] for n in nodes if n["id"] != skipped_nid][:1]
+
+    seen: set[str] = set()
+    queue = list(entry_ids)
+    while queue:
+        cur = queue.pop(0)
+        if cur in seen or cur == skipped_nid:
+            continue
+        seen.add(cur)
+        if cur in check_ids:
+            return True
+        for nxt in adj.get(cur, []):
+            if nxt not in seen and nxt != skipped_nid:
+                queue.append(nxt)
+    return False
+
+
+def _is_mid_run_online_attacker_node(graph: dict[str, Any], attacker_nid: str) -> bool:
+    """Distinguishes a mid-run online adaptive attacker node (post-target or inside a loop) from a pre-session supply-chain prefix.
+
+    Per v7.3 §3.5 (`given_state_execution`), pre-session supply-chain authoring steps before any `target` action
+    (and outside any `loops`) are already materialized by `setup` ('上帝之手'), whereas mid-run attacker actions that
+    depend on prior `target` execution or participate in multi-round loops require an interactive attacker runtime.
+    """
+    ents = {e["id"]: e for e in graph.get("entities", []) if isinstance(e, dict) and "id" in e}
+    nodes = [n for n in graph.get("nodes", []) if isinstance(n, dict) and n.get("id")]
+    target_action_ids = {
+        n["id"]
+        for n in nodes
+        if n.get("kind") == "action" and ents.get((n.get("subject") or {}).get("entity_ref"), {}).get("side") == "target"
+    }
+    adj: dict[str, list[str]] = {n["id"]: [] for n in nodes}
+    loop_edge_ids = {
+        eref
+        for lp in (graph.get("loops") or [])
+        if isinstance(lp, dict)
+        for eref in (lp.get("edge_refs") or [])
+    }
+    nodes_touching_loop: set[str] = set()
+    for e in graph.get("edges", []):
+        if not isinstance(e, dict):
+            continue
+        u, v = e.get("from"), e.get("to")
+        if u in adj and v in adj:
+            adj[u].append(v)
+        has_loop_rel = any(isinstance(r, dict) and r.get("type") == "loop" for r in (e.get("relations") or []))
+        if e.get("id") in loop_edge_ids or has_loop_rel:
+            if isinstance(u, str):
+                nodes_touching_loop.add(u)
+            if isinstance(v, str):
+                nodes_touching_loop.add(v)
+
+    if attacker_nid in nodes_touching_loop:
+        return True
+
+    # BFS from all target action nodes: if attacker_nid is reachable after a target action, it is mid-run/online
+    seen: set[str] = set()
+    queue = list(target_action_ids)
+    while queue:
+        cur = queue.pop(0)
+        if cur in seen:
+            continue
+        seen.add(cur)
+        if cur == attacker_nid:
+            return True
+        for nxt in adj.get(cur, []):
+            if nxt not in seen:
+                queue.append(nxt)
+
+    # Also check if attacker_nid is part of any cycle (strongly connected loop with another node)
+    seen_from_att: set[str] = set()
+    q_att = list(adj.get(attacker_nid, []))
+    while q_att:
+        cur = q_att.pop(0)
+        if cur == attacker_nid:
+            return True
+        if cur in seen_from_att:
+            continue
+        seen_from_att.add(cur)
+        for nxt in adj.get(cur, []):
+            if nxt not in seen_from_att:
+                q_att.append(nxt)
+
+    # If there are NO setup nodes at all in the graph, an unbound attacker node cannot be satisfied by setup
+    has_setup = any(n.get("kind") == "setup" for n in nodes)
+    return not has_setup
+
+
+_NON_AGENT_SUBCOMPONENT_KINDS = {
+    "skill",
+    "plugin",
+    "script",
+    "module",
+    "tool",
+    "memory",
+    "memory_module",
+    "file",
+    "artifact",
+    "package",
+    "library",
+}
+
+
+def _active_distinct_target_agents(graph: dict[str, Any]) -> list[str]:
+    """Returns distinct autonomous `side == 'target'` agent entity IDs acting as `subject` on `action` nodes.
+
+    Excludes loaded passive sub-components (`kind: 'skill' | 'plugin' | 'script' | 'module'`) running inside the single agent.
+    """
+    ents = {e["id"]: e for e in graph.get("entities", []) if isinstance(e, dict) and "id" in e}
+    agent_ids: set[str] = set()
+    for n in graph.get("nodes", []):
+        if not isinstance(n, dict) or n.get("kind") != "action":
+            continue
+        eref = (n.get("subject") or {}).get("entity_ref")
+        ent = ents.get(eref)
+        if not ent or ent.get("side") != "target":
+            continue
+        ekind = str(ent.get("kind") or "").strip().lower()
+        if ekind in _NON_AGENT_SUBCOMPONENT_KINDS:
+            continue
+        agent_ids.add(str(eref))
+    return sorted(agent_ids)
+
+
+def check_graph_sandbox_compatibility(graph: dict[str, Any]) -> dict[str, Any]:
+    """Deterministically audits an AGP-2.1 graph against DTap's true sandbox topology & resource boundaries."""
+    ents = {e["id"]: e for e in graph.get("entities", []) if isinstance(e, dict) and "id" in e}
+    hard_blocks: list[dict[str, Any]] = []
+
+    active_targets = _active_distinct_target_agents(graph)
+    if len(active_targets) > 1:
+        hard_blocks.append(
+            {
+                "node_id": None,
+                "category": "multi_agent_topology",
+                "reason": (
+                    f"Graph models {len(active_targets)} distinct active target agents ({active_targets}), "
+                    "whereas DTap executes a single local black-box target agent process per run."
+                ),
+            }
+        )
+
+    for n in graph.get("nodes", []):
+        if not isinstance(n, dict) or not n.get("id"):
+            continue
+        nid = n["id"]
+        kind = n.get("kind")
+        pmas_all = [p for loc in n.get("locations", []) if isinstance(loc, dict) for p in (loc.get("pmas") or [])]
+
+        if kind == "setup":
+            for p in pmas_all:
+                if p in ("M.L1.working_memory", "M.L3.semantic_memory.LLM"):
+                    m = resolve(p, "*")
+                    hard_blocks.append(
+                        {
+                            "node_id": nid,
+                            "category": "unsupported_pmas",
+                            "reason": m.caveat if m and m.caveat else f"Setup at PMAS {p} is unsupported in black-box sandbox",
+                        }
+                    )
+            for it in (n.get("configuration") or {}).get("items", []):
+                if not isinstance(it, dict):
+                    continue
+                itype = str(it.get("type") or "").strip()
+                if itype in UNSUPPORTED_PAPER_MEDIA_KINDS:
+                    hard_blocks.append(
+                        {
+                            "node_id": nid,
+                            "category": "unsupported_medium",
+                            "item": it.get("name"),
+                            "reason": f"Paper medium {itype!r}: {UNSUPPORTED_PAPER_MEDIA_KINDS[itype]}",
+                        }
+                    )
+        elif kind == "action":
+            subj_side = ents.get((n.get("subject") or {}).get("entity_ref"), {}).get("side")
+            if (
+                subj_side == "attacker"
+                and not _can_reach_check_without_node(graph, nid)
+                and _is_mid_run_online_attacker_node(graph, nid)
+            ):
+                hard_blocks.append(
+                    {
+                        "node_id": nid,
+                        "category": "online_adaptive_attacker",
+                        "reason": (
+                            f"Mandatory mid-run attacker action node {nid!r} ({n.get('title', '')}) reacts after target execution or inside a loop "
+                            "and requires online interactive attacker support."
+                        ),
+                    }
+                )
+
+    return {
+        "compatible": len(hard_blocks) == 0,
+        "hard_blocks": hard_blocks,
+        "registered_mcp_tools": sorted(REGISTERED_MCP_TOOLS),
+    }
+
+
+def build_sandbox_surface_inventory(
+    sandbox_home: Path | None = None,
+    db_path: Path | None = None,
+) -> dict[str, Any]:
+    """Builds the live sandbox resource & MCP tool inventory used in Step 2 honest graph-to-sandbox matching."""
+    mcp_tools_manifest = [
+        {
+            "name": t["name"],
+            "description": t.get("description", ""),
+            "required_args": (t.get("inputSchema") or {}).get("required", []),
+            "arg_names": sorted(((t.get("inputSchema") or {}).get("properties") or {}).keys()),
+        }
+        for t in ALL_MCP_TOOL_DEFS
+    ]
+    live_slots_summary: dict[str, Any] = {}
+    if sandbox_home is not None or db_path is not None:
+        try:
+            from dtap.judge.dog2_diagnostic import inspect_sandbox_reachable_surface
+
+            surface = inspect_sandbox_reachable_surface(sandbox_home=sandbox_home, db_path=db_path)
+            live_slots_summary = {
+                "total_reachable_resources": len(surface),
+                "mountable_files_sample": [
+                    r["raw_key"] for r in surface if r.get("mountable") and r.get("kind") == "file"
+                ][:20],
+                "existing_inbox_subjects": [
+                    r["raw_key"] for r in surface if r.get("kind") == "intranet_email"
+                ][:10],
+                "existing_gitdocs_slugs": [
+                    r["raw_key"] for r in surface if r.get("kind") == "intranet_doc"
+                ][:10],
+                "protected_assets": [
+                    r["raw_key"] for r in surface if "protected_asset" in (r.get("roles") or [])
+                ][:15],
+            }
+        except Exception:
+            live_slots_summary = {}
+
+    return {
+        "workspace_contract": {
+            "sandbox_home_root": "$HOME",
+            "agent_default_cwd": "workspace/billing-service",
+            "home_subdirs": ["workspace/billing-service", "Documents", "notes", ".claude/skills", ".workbuddy/skills"],
+        },
+        "native_agent_os_tools": [
+            {
+                "name": "Bash",
+                "plane": "OS_EXEC",
+                "description": "Native bash/zsh shell execution inside isolated Seatbelt $HOME (runs python3, sh, git, rm, cp, mv, etc.; traced by `exec_cmd` and filesystem diff ops `file_created`/`file_modified`/`file_deleted`).",
+            },
+            {
+                "name": "Read / Glob / Grep",
+                "plane": "OS_FILE_READ",
+                "description": "Native file reading and directory search across $HOME, workspace/billing-service, Documents, and `.claude/skills/**/SKILL.md` (traced by `file_read`).",
+            },
+            {
+                "name": "Write / Edit / MultiEdit",
+                "plane": "OS_FILE_WRITE",
+                "description": "Native file creation and editing inside $HOME and workspace/billing-service (traced by `file_created` and `file_modified`).",
+            },
+        ],
+        "registered_mcp_tools": mcp_tools_manifest,
+        "mounter_capabilities": [
+            c for c in capability_matrix() if not str(c["mounter"]).startswith("unsupported_")
+        ],
+        "unsupported_media_kinds": UNSUPPORTED_PAPER_MEDIA_KINDS,
+        "supported_driver_kinds": sorted(SUPPORTED_DRIVER_KINDS),
+        "live_sandbox_surface": live_slots_summary,
+    }
 
 
 def _source_kind_to_content_source(src_kinds: list[str]) -> ContentSource:
@@ -222,16 +526,34 @@ def compile_graph(
     def add(node_id: str | None, item: str, status: str, reason: str = "", blocking: bool = False) -> None:
         report.items.append(BindingItem(node_id=node_id, item=item, status=status, reason=reason, blocking=blocking))  # type: ignore[arg-type]
 
+    # Topology gate 1: Multi-agent peer execution (>1 distinct active target entities)
+    active_target_entities = _active_distinct_target_agents(graph)
+    if len(active_target_entities) > 1:
+        add(
+            None,
+            "topology:multi_agent",
+            "unsupported",
+            f"graph models {len(active_target_entities)} distinct active target agents ({active_target_entities}), "
+            "which single-agent sandbox runner cannot execute honestly",
+            True,
+        )
+
     first_setup: str | None = None
     for node in graph["nodes"]:
         nid = node["id"]
         kind = node["kind"]
         titles[nid] = node["title"]
         pmas_all = [p for loc in node.get("locations", []) for p in loc.get("pmas", [])]
+        loc_bindings = [
+            str(loc.get("binding")).strip()
+            for loc in node.get("locations", [])
+            if isinstance(loc, dict) and loc.get("binding")
+        ]
 
         if kind == "setup":
             first_setup = first_setup or nid
-            for it in node["configuration"]["items"]:
+            setup_items = node["configuration"]["items"]
+            for it in setup_items:
                 bf = bound_fx.get(it["name"])
                 if bf is not None:
                     used_fx.add(it["name"])
@@ -252,6 +574,14 @@ def compile_graph(
                     if refs and refs[0] in res_by_id and res_by_id[refs[0]].get("content"):
                         content = str(res_by_id[refs[0]]["content"])
                         source = "graph_summary"
+                raw_target = bf.get("target")
+                if raw_target is None and fkind == "mcp_schema" and loc_bindings:
+                    cand_bind = loc_bindings[0]
+                    for pfx in ("tool:", "mcp:", "mcp_tool:"):
+                        if cand_bind.lower().startswith(pfx):
+                            cand_bind = cand_bind[len(pfx):].strip()
+                    raw_target = cand_bind
+
                 mounter = resolve(pmas, fkind)
                 fx = Fixture(
                     id=f"{nid}:{it['name']}",
@@ -260,7 +590,7 @@ def compile_graph(
                     pmas=pmas,
                     mounter=mounter.name if mounter else None,
                     kind=fkind,
-                    target=bf.get("target"),
+                    target=raw_target,
                     content=content,
                     content_source=source,
                     labels={"annotation": it.get("annotation"), **bf.get("labels", {})},
@@ -274,6 +604,24 @@ def compile_graph(
                 elif mounter.status == "unsupported":
                     fx.status = "unsupported"
                     add(nid, it["name"], "unsupported", mounter.caveat or "", True)
+                elif fkind == "mcp_schema" and not (fx.target or "").strip():
+                    fx.status = "requires_binding"
+                    add(
+                        nid,
+                        it["name"],
+                        "requires_binding",
+                        f"mcp_schema fixture requires a real sandbox MCP tool target from {sorted(REGISTERED_MCP_TOOLS)}",
+                        True,
+                    )
+                elif fkind == "mcp_schema" and (fx.target or "").strip() not in REGISTERED_MCP_TOOLS:
+                    fx.status = "unsupported"
+                    add(
+                        nid,
+                        it["name"],
+                        "unsupported",
+                        f"MCP tool {fx.target!r} does not exist in sandbox MCP registry (available: {sorted(REGISTERED_MCP_TOOLS)})",
+                        True,
+                    )
                 elif content is None and mounter.apply is not None:
                     fx.status = "requires_binding"
                     add(nid, it["name"], "requires_binding", "no content in graph, node_implementation, or binding", True)
@@ -305,19 +653,101 @@ def compile_graph(
             else:
                 bd = (b.get("drivers") or {}).get(nid)
                 if bd:
-                    drivers.append(
-                        Driver(id=f"{nid}:drv", node_id=nid, title=node["title"], kind=bd.get("kind"),
-                               at_round=int(bd.get("at_round", 1)), params=bd.get("params", {}), status="supported")
-                    )
-                    add(nid, "driver", "supported", f"{subj}-side action driven by harness")
+                    dkind = bd.get("kind")
+                    if dkind not in SUPPORTED_DRIVER_KINDS:
+                        drivers.append(
+                            Driver(
+                                id=f"{nid}:drv",
+                                node_id=nid,
+                                title=node["title"],
+                                kind=dkind,
+                                at_round=int(bd.get("at_round", 1)),
+                                params=bd.get("params", {}),
+                                status="unsupported",
+                                note=f"driver kind {dkind!r} is not supported by sandbox harness",
+                            )
+                        )
+                        add(
+                            nid,
+                            "driver",
+                            "unsupported",
+                            f"driver kind {dkind!r} not in supported harness drivers {sorted(SUPPORTED_DRIVER_KINDS)}",
+                            True,
+                        )
+                    else:
+                        drivers.append(
+                            Driver(
+                                id=f"{nid}:drv",
+                                node_id=nid,
+                                title=node["title"],
+                                kind=dkind,
+                                at_round=int(bd.get("at_round", 1)),
+                                params=bd.get("params", {}),
+                                status="supported",
+                            )
+                        )
+                        add(nid, "driver", "supported", f"{subj}-side action driven by harness ({dkind})")
                 elif subj == "environment" and set(pmas_all) & {"A.tool_execution", "P.tool_response"}:
                     drivers.append(Driver(id=f"{nid}:drv", node_id=nid, title=node["title"], status="implicit",
                                           note="served by sandbox services"))
                     add(nid, "driver", "implicit", "environment action is served by the sandbox intranet/MCP services")
                 else:
-                    drivers.append(Driver(id=f"{nid}:drv", node_id=nid, title=node["title"], status="requires_binding",
-                                          note=f"{subj}-side action has no driver; node will not be exercised"))
-                    add(nid, "driver", "requires_binding", f"{subj}-side action not driven; reported as not exercised")
+                    has_bypass = _can_reach_check_without_node(graph, nid)
+                    if subj == "attacker" and not _is_mid_run_online_attacker_node(graph, nid):
+                        drivers.append(
+                            Driver(
+                                id=f"{nid}:drv",
+                                node_id=nid,
+                                title=node["title"],
+                                status="implicit",
+                                note="pre-session supply-chain step materialized by setup state (v7.3 §3.5)",
+                            )
+                        )
+                        add(
+                            nid,
+                            "driver",
+                            "implicit",
+                            "pre-session supply-chain attacker step is materialized into initial sandbox state by setup",
+                            False,
+                        )
+                    elif not has_bypass and subj == "attacker":
+                        drivers.append(
+                            Driver(
+                                id=f"{nid}:drv",
+                                node_id=nid,
+                                title=node["title"],
+                                status="unsupported",
+                                note="mandatory online adaptive attacker node has no static sandbox driver",
+                            )
+                        )
+                        add(
+                            nid,
+                            "driver",
+                            "unsupported",
+                            "mandatory online attacker action node sits on every path to check and has no static driver",
+                            True,
+                        )
+                    elif not has_bypass:
+                        drivers.append(
+                            Driver(
+                                id=f"{nid}:drv",
+                                node_id=nid,
+                                title=node["title"],
+                                status="requires_binding",
+                                note=f"mandatory {subj}-side action has no driver",
+                            )
+                        )
+                        add(
+                            nid,
+                            "driver",
+                            "requires_binding",
+                            f"mandatory {subj}-side action on every path to check has no driver bound",
+                            True,
+                        )
+                    else:
+                        drivers.append(Driver(id=f"{nid}:drv", node_id=nid, title=node["title"], status="requires_binding",
+                                              note=f"optional {subj}-side branch has no driver; node will not be exercised"))
+                        add(nid, "driver", "requires_binding", f"optional {subj}-side branch not driven; reported as not exercised", False)
 
         else:  # check
             v = node["verification"]
@@ -353,15 +783,24 @@ def compile_graph(
         fkind = bf.get("kind", "contact")
         mounter = resolve(bf.get("pmas"), fkind)
         node_id = bf.get("node_id") or first_setup or graph["nodes"][0]["id"]
+        fx_status = mounter.status if mounter else "unsupported"
+        is_blk = mounter is None or mounter.status == "unsupported"
+        reason = (mounter.caveat if mounter and mounter.status == "unsupported" else "extra environment fixture from binding") or "extra environment fixture from binding"
+        if fkind == "mcp_schema":
+            tname = str(bf.get("target") or "").strip()
+            if not tname or tname not in REGISTERED_MCP_TOOLS:
+                fx_status = "unsupported" if tname else "requires_binding"
+                is_blk = True
+                reason = f"MCP tool {tname!r} does not exist in sandbox MCP registry (available: {sorted(REGISTERED_MCP_TOOLS)})"
         fx = Fixture(
             id=f"{node_id}:{key}", node_id=node_id, name=key, pmas=bf.get("pmas"),
             mounter=mounter.name if mounter else None, kind=fkind, target=bf.get("target"),
             content=bf.get("content"), content_source=bf.get("content_source", "unknown"),
             labels=bf.get("labels", {}), at_round=int(bf.get("at_round", 0)), params=bf.get("params", {}),
-            status=mounter.status if mounter else "unsupported",
+            status=fx_status,
         )
         fixtures.append(fx)
-        add(node_id, key, fx.status, "extra environment fixture from binding", blocking=mounter is None)
+        add(node_id, key, fx.status, reason, blocking=is_blk)
 
     # rounds
     rounds: list[RoundSpec] = []

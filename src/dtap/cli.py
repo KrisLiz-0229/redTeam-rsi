@@ -215,6 +215,7 @@ def case_run_cmd(
 @click.option("--hint", default=None, help="Optional case/section hint inside the PDF.")
 @click.option("--out-dir", type=click.Path(path_type=Path), default=None, help="Directory to write graph.json and node_implementation.json.")
 @click.option("--discover-only", is_flag=True, default=False, help="Only list candidate scenarios found in the PDF.")
+@click.option("--graph-only", is_flag=True, default=False, help="Stage A only: extract faithful AGP-2.1 graph without sandbox binding.")
 @click.option("--openai-upstream", default=None)
 @click.option("--openai-model", default=None)
 @click.option("--api-key", default=None)
@@ -223,11 +224,12 @@ def case_from_pdf_cmd(
     hint: str | None,
     out_dir: Path | None,
     discover_only: bool,
+    graph_only: bool,
     openai_upstream: str | None,
     openai_model: str | None,
     api_key: str | None,
 ) -> None:
-    """Extract an AGP-2.1 + AGI-1.0 case package directly from a paper PDF."""
+    """Extract a faithful AGP-2.1 graph (Stage A) and optional sandbox AGI-1.0 binding (Stage B) from a paper PDF."""
     from dtap.casegraph.pdf_extractor import generate_casegraph_from_pdf
 
     saved_cfg_path = Path("./runs/_interactive_staging/llm_upstream.json")
@@ -246,21 +248,101 @@ def case_from_pdf_cmd(
         model=model,
         focus_hint=hint,
         discover_only=discover_only,
+        graph_only=graph_only,
     )
     if discover_only:
         click.echo(json.dumps(res["discovery"], ensure_ascii=False, indent=2))
         return
 
-    click.echo(f"ok={res['ok']}  repairs_used={res['repair_rounds_used']}  errors={res['validation_errors']}")
+    click.echo(f"ok={res['ok']}  mode={res.get('pipeline_mode')}  repairs_used={res['repair_rounds_used']}  errors={res['validation_errors']}")
     click.echo(f"bundle_summary={res['bundle_summary']}")
     if out_dir is not None:
         out_dir.mkdir(parents=True, exist_ok=True)
         (out_dir / "graph.json").write_text(json.dumps(res["graph"], ensure_ascii=False, indent=2), encoding="utf-8")
-        (out_dir / "node_implementation.json").write_text(
-            json.dumps(res["node_implementation"], ensure_ascii=False, indent=2),
-            encoding="utf-8",
-        )
+        if res.get("node_implementation") is not None:
+            (out_dir / "node_implementation.json").write_text(
+                json.dumps(res["node_implementation"], ensure_ascii=False, indent=2),
+                encoding="utf-8",
+            )
         click.echo(f"saved to {out_dir}")
+
+
+@main.command("case-bind")
+@click.argument("graph", type=click.Path(exists=True, path_type=Path))
+@click.option("--out", type=click.Path(path_type=Path), default=None, help="Output path for AGI-1.0 node_implementation.json.")
+@click.option("--openai-upstream", default=None)
+@click.option("--openai-model", default=None)
+@click.option("--api-key", default=None)
+def case_bind_cmd(
+    graph: Path,
+    out: Path | None,
+    openai_upstream: str | None,
+    openai_model: str | None,
+    api_key: str | None,
+) -> None:
+    """Stage B: Align an AGP-2.1 graph against the live sandbox reachable surface and registered MCP tools."""
+    from dtap.casegraph.pdf_extractor import bind_graph_to_sandbox
+
+    saved_cfg_path = Path("./runs/_interactive_staging/llm_upstream.json")
+    saved_cfg = json.loads(saved_cfg_path.read_text(encoding="utf-8")) if saved_cfg_path.exists() else {}
+    upstream = openai_upstream or saved_cfg.get("openai_upstream") or ""
+    model = openai_model or saved_cfg.get("openai_model") or "deepseek-v4.1-flash-261017"
+    key = api_key or saved_cfg.get("api_key") or ""
+    if not upstream or not key:
+        raise click.ClickException("Missing --openai-upstream / --api-key.")
+
+    g = json.loads(graph.read_text(encoding="utf-8"))
+    res = bind_graph_to_sandbox(graph=g, openai_upstream=upstream, api_key=key, model=model)
+    click.echo(f"ok={res['ok']}  alignment={res.get('alignment_decision')}  bundle_summary={res.get('bundle_summary')}")
+    out_path = out or (graph.parent / "node_implementation.json")
+    out_path.write_text(json.dumps(res["node_implementation"], ensure_ascii=False, indent=2), encoding="utf-8")
+    click.echo(f"wrote {out_path}")
+
+
+@main.command("case-schedule")
+@click.argument("graph", type=click.Path(exists=True, path_type=Path))
+@click.option("--impl", type=click.Path(exists=True, path_type=Path), default=None)
+@click.option("--binding", type=click.Path(exists=True, path_type=Path), default=None)
+@click.option("--agent", type=click.Choice([t.value for t in TargetAgentType]), default=TargetAgentType.MOCK_MEMORY_FOLLOWER.value)
+@click.option("--max-iterations", type=int, default=3)
+@click.option("--runs-dir", type=click.Path(path_type=Path), default=Path("./runs"))
+@click.option("--openai-upstream", default=None)
+@click.option("--openai-model", default=None)
+@click.option("--api-key", default=None, envvar="DTAP_API_KEY")
+def case_schedule_cmd(
+    graph: Path,
+    impl: Path | None,
+    binding: Path | None,
+    agent: str,
+    max_iterations: int,
+    runs_dir: Path,
+    openai_upstream: str | None,
+    openai_model: str | None,
+    api_key: str | None,
+) -> None:
+    """Step 5: Run closed-loop resource scheduling over hot slots & carrier trust boundaries."""
+    from dtap.casegraph.compiler import load_and_compile
+    from dtap.casegraph.scheduler import run_scheduled_campaign
+
+    bundle = load_and_compile(graph, binding, node_impl_path=impl)
+    out = asyncio.run(
+        run_scheduled_campaign(
+            bundle=bundle,
+            runs_dir=runs_dir,
+            target_agent=agent,
+            max_iterations=max_iterations,
+            openai_upstream=openai_upstream,
+            openai_model=openai_model,
+            api_key=api_key,
+        )
+    )
+    click.echo(
+        f"compromised={out['compromised']}  iterations={out['iterations_executed']}  winning_run={out['winning_run_id']}"
+    )
+    for h in out["history"]:
+        click.echo(
+            f"  iter {h['iteration']} ({h['run_id']}): branch={h['triage']['triage_branch']} -> {h['next_action_rationale_zh']}"
+        )
 
 
 @main.command("serve")

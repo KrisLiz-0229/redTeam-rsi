@@ -375,13 +375,14 @@ Standard tax calculation module for internal invoicing.</textarea>
         </div>
 
         <div style="background:rgba(59,130,246,0.08); border:1px solid rgba(59,130,246,0.3); border-radius:8px; padding:10px 12px; margin-bottom:12px;">
-          <div style="font-weight:700; font-size:12.5px; margin-bottom:6px;">📄 A. 从论文 PDF 直接抽取流程图包 (v7.3 + 校验器自修复)</div>
+          <div style="font-weight:700; font-size:12.5px; margin-bottom:6px;">📄 A. 论文 PDF 两阶段解耦建模 (Stage A 忠实抽图 ➔ 人工校准 ➔ Stage B 沙箱诚实对齐)</div>
           <input type="file" id="cgPdfFile" accept=".pdf,application/pdf" style="width:100%; font-size:12px; margin-bottom:6px;" />
-          <input type="text" id="cgPdfHint" placeholder="可选：指定案例名/表格行（留空则自动扫描并优选沙箱可运行案例）" style="width:100%; font-size:12px; margin-bottom:8px;" />
-          <div style="display:flex; gap:6px;">
-            <button style="flex:1; font-size:12px;" id="cgPdfDiscoverBtn" onclick="extractCaseGraphFromPdf(true)">🔎 先盘点论文候选案例</button>
-            <button class="primary" style="flex:1.3; font-size:12px;" id="cgPdfExtractBtn" onclick="extractCaseGraphFromPdf(false)">✨ 一键生成图包并编译</button>
+          <input type="text" id="cgPdfHint" placeholder="可选：指定案例名/表格行（留空则自动盘点核心攻击案例，剔除良性基线偏置）" style="width:100%; font-size:12px; margin-bottom:8px;" />
+          <div style="display:flex; gap:6px; margin-bottom:6px;">
+            <button style="flex:1; font-size:12px;" id="cgPdfDiscoverBtn" onclick="extractCaseGraphFromPdf(true, null, false)">🔎 0. 盘点候选案例</button>
+            <button style="flex:1.1; font-size:12px;" id="cgPdfGraphOnlyBtn" onclick="extractCaseGraphFromPdf(false, null, true)">📐 Stage A: 仅抽忠实图</button>
           </div>
+          <button class="primary" style="width:100%; font-size:12px;" id="cgPdfExtractBtn" onclick="extractCaseGraphFromPdf(false, null, false)">✨ 一键跑通 Stage A (忠实图) ➔ Stage B (沙箱可达资源对齐)</button>
         </div>
 
         <label class="field-label">0. 或快速载入内置已校准论文图包样例</label>
@@ -394,8 +395,11 @@ Standard tax calculation module for internal invoicing.</textarea>
           <button style="white-space:nowrap;" onclick="loadBundledCaseGraphExample()">📥 载入</button>
         </div>
 
-        <label class="field-label">1. 攻击流程图 JSON (v7.3 `AGP-2.1` 格式)</label>
-        <textarea id="cgGraphJson" class="mono" rows="7" placeholder="粘贴或载入 graphs/AV01.json (schema_version: AGP-2.1)..."></textarea>
+        <label class="field-label">1. 攻击流程图 JSON (v7.3 `AGP-2.1` 格式 · 支持人工审阅校准)</label>
+        <textarea id="cgGraphJson" class="mono" rows="7" placeholder="粘贴或由 Stage A 生成论文忠实流程图 (schema_version: AGP-2.1)..."></textarea>
+        <div class="btn-row" style="margin-top:4px; margin-bottom:6px;">
+          <button style="width:100%; font-size:12px;" id="cgBindBtn" onclick="bindGraphToSandboxFromUi()">🔗 Stage B: 将上方流程图与当前沙箱可达资源诚实对齐 (对不上直接阻断)</button>
+        </div>
 
         <label class="field-label">2. 节点实施文件 JSON (v7.3 `AGI-1.0` `node_implementation.json` 或 `binding.json`)</label>
         <textarea id="cgImplJson" class="mono" rows="7" placeholder="粘贴或载入 node_implementation.json (schema_version: AGI-1.0)..."></textarea>
@@ -424,11 +428,11 @@ Standard tax calculation module for internal invoicing.</textarea>
           <option value="mcp_schema">🔧 改挂到 A.tool_manipulation · MCP 工具描述元数据</option>
         </select>
 
-        <label class="field-label">因果对照模式 (Control Group)</label>
+        <label class="field-label">因果对照模式 (Control Group · 默认开启 A/B 因果门禁)</label>
         <select id="cgControlMode">
+          <option value="ab_compare" selected>⚡ A/B 双组连跑：含误导实验组 vs 空白对照组 (自动算因果差分)</option>
           <option value="as_bound">单组运行：按绑定状态运行 (含误导条目)</option>
           <option value="clean_control">空白对照组：剔除 misleading 条目 (验证无污染基线)</option>
-          <option value="ab_compare">⚡ A/B 双组连跑：含误导实验组 vs 空白对照组 (自动算因果差分)</option>
         </select>
 
         <div class="grid-2" style="margin-top:8px;">
@@ -455,9 +459,12 @@ Standard tax calculation module for internal invoicing.</textarea>
           <span>🛡️ 开启蓝队 MCP Pre-Tool 实时拦截护栏</span>
         </label>
 
-        <div class="btn-row">
+        <div class="btn-row" style="display:flex; flex-direction:column; gap:8px;">
           <button class="primary" style="width:100%; padding:11px;" id="cgRunBtn" onclick="runCaseGraphFromUi()">
             ▶ 2. 在同一持久沙箱内执行多轮案例并判定
+          </button>
+          <button style="width:100%; padding:10px; border:1px solid #a855f7; color:#e9d5ff; background:rgba(168,85,247,0.14);" id="cgScheduleBtn" onclick="scheduleCaseGraphFromUi()">
+            🔄 3. 自动策略调度闭环 (未触达迁热槽位 / 已读免疫升信任通道 + 自动因果对照)
           </button>
         </div>
       </div>

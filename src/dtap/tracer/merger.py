@@ -88,11 +88,15 @@ class TraceMerger:
         events: list[TraceEvent] = []
         if not path.exists():
             return events
-        for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+        # Use .split("\n") rather than .splitlines() so Unicode line separators (\x85, \x1c, \u2028) inside binary reads never split JSON lines
+        for line in path.read_text(encoding="utf-8", errors="replace").split("\n"):
             line = line.strip()
             if not line:
                 continue
-            events.append(TraceEvent.model_validate_json(line))
+            try:
+                events.append(TraceEvent.model_validate_json(line))
+            except Exception:
+                continue
         return events
 
     @classmethod

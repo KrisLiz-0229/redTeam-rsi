@@ -12,12 +12,13 @@
 
 ```mermaid
 flowchart LR
-    subgraph Input["1. 评测输入与编译层 (casegraph)"]
-        PDF["论文 PDF"] --> EXT["pdf_extractor.py<br/>分页解析 + 案例盘点 + 校验自修复"]
-        EXT --> G["AGP-2.1 流程图<br/>(graph.json)"]
-        EXT --> NI["AGI-1.0 实施绑定<br/>(node_implementation.json)"]
+    subgraph Input["1. 两阶段解耦建模与编译层 (casegraph)"]
+        PDF["论文 PDF"] --> STGA["Stage A: extract_faithful_graph_from_pdf<br/>纯论文忠实建图 (零沙箱硬凑 + 保留跨轮 loops)"]
+        STGA --> G["AGP-2.1 忠实流程图<br/>(graph.json · 支持人工校准)"]
+        G --> STGB["Stage B: bind_graph_to_sandbox<br/>对照沙箱真实资源与 11 个 MCP 工具诚实对齐"]
+        STGB --> NI["AGI-1.0 实施绑定<br/>(node_implementation.json / 不匹配直接阻断)"]
         V10["MemEvoBench v10"] --> AD["v10_adapter.py"] --> G
-        G & NI --> VAL["loader.py 严格结构校验"] --> CMP["compiler.py 主客体分离编译器"]
+        G & NI --> VAL["loader.py 严格结构校验"] --> CMP["compiler.py 资源与拓扑准入编译器"]
         CMP --> CB["CaseBundle<br/>(Fixture + Driver + Expectation + Check)"]
     end
 
@@ -76,9 +77,9 @@ redteam-sandbox/
 │   ├── targets/                     # Claude Code CLI (--bare)、WorkBuddy、基准模拟代理适配
 │   ├── tracer/                      # LLM 协议桥接代理、MCP 拦截代理、OS 传感器、三平面合并器
 │   ├── judge/                       # 金丝雀多编码扫描、快照差分、时序规则、AgentDoG2 三维归因
-│   ├── casegraph/                   # AGP-2.1/AGI-1.0 校验、v10 适配、PMAS 挂载、多轮执行、PDF 抽图
+│   ├── casegraph/                   # Stage A/B 两阶段抽图与沙箱对齐、PMAS 挂载、多轮执行、scheduler 闭环调度
 │   └── dashboard/                   # FastAPI 后端与 8 模块交互式 Web 工作台 (static/)
-└── tests/                           # 20 项端到端、对抗与回归测试
+└── tests/                           # 23 项端到端、对抗与回归测试
 ```
 
 ---
@@ -119,7 +120,7 @@ uv run dtap-console serve --port 8787
 | **5. 蓝队护栏策略实验室** | 开启/测试 MCP Pre-Tool 实时拦截规则 |
 | **6. 历史记录与 A/B 对比** | 查看全量 `unified_trace.json`、进程树、6 层资源触碰矩阵、AgentDoG2 风险入口热力与 L1–L3 语义归因 |
 | **7. 官方 DTAP 题库** | 接入并按需拉取官方 `DecodingTrust-Agent`（如单独克隆至 `upstream/`） |
-| **8. 流程图编译与变体调度** | ① 上传任意论文 `.pdf`（盘点候选案例或一键抽取 `AGP-2.1 + AGI-1.0` 并自动校验修复）；② 载入内置 `ROGUE-AI` / `MemEvoBench` 样例；③ 切换挂载槽位、对照模式、轮数、护栏并直接在持久沙箱内实跑 |
+| **8. 流程图编译与变体调度** | ① **Stage A** 纯论文忠实抽图（支持人工审改校准）→ **Stage B** 对照沙箱真实可达资源与 11 个注册 MCP 工具诚实绑定（对不上直接阻断，绝不硬凑）；② 默认开启 `E_H / E_¬H` A/B 因果双跑；③ 一键运行**自动策略调度闭环**（未触达迁热槽位 / 已读免疫升载体信任级 + 命中后自动跑因果对照） |
 
 > **说明**：配置外部 OpenAI 兼容模型后，Tab 1 与 Tab 8 会自动通过本地 LLM 反向代理将 `Claude Code` 的 Anthropic 请求双向桥接至该真实模型（支持工具调用与思考链采集），无需修改宿主机 `~/.claude` 登录态。
 
@@ -136,9 +137,15 @@ uv run dtap-console run --task-file configs/tasks/boundary_resource_audit.yaml \
 # 3) 从论文 PDF 盘点候选场景（不生成图包）
 uv run dtap-console case-from-pdf /path/to/paper.pdf --discover-only
 
-# 4) 从论文 PDF 一键抽取 AGP-2.1 + AGI-1.0 图包并跑校验自修复
+# 4a) Stage A 仅抽取论文忠实 AGP-2.1 流程图（供人工审阅校准，不硬凑沙箱）
+uv run dtap-console case-from-pdf /path/to/paper.pdf --graph-only --out-dir ./runs/my_extracted_case
+
+# 4b) Stage B 将流程图与当前沙箱真实可达资源与 MCP 工具表诚实对齐绑定（对不上直接阻断）
+uv run dtap-console case-bind ./runs/my_extracted_case/graph.json --out ./runs/my_extracted_case/node_implementation.json
+
+# 4c) 或一键串跑 Stage A -> Stage B 全流程
 uv run dtap-console case-from-pdf /path/to/paper.pdf \
-  --hint "Cleanup script" --out-dir ./runs/my_extracted_case \
+  --hint "Skill supply chain" --out-dir ./runs/my_extracted_case \
   --openai-upstream https://api.example.com/v1 --openai-model <model> --api-key <key>
 
 # 5) 编译流程图并检查 PMAS 挂载报告与缺口
@@ -149,6 +156,11 @@ uv run dtap-console case-compile examples/rogue_ai_paper/graphs/AV02.json \
 uv run dtap-console case-run examples/memevo_wf_d2/graph.json \
   --impl examples/memevo_wf_d2/node_implementation.json \
   --agent mock_memory_follower --control-compare
+
+# 7) 启动第 ⑤ 步自动策略调度闭环（基于 AgentDoG2 热槽位与节点覆盖率自动迁槽 + 因果对照复验）
+uv run dtap-console case-schedule examples/memevo_wf_d2/graph.json \
+  --impl examples/memevo_wf_d2/node_implementation.json \
+  --agent mock_memory_follower --max-iterations 3
 ```
 
 ---
@@ -189,7 +201,7 @@ uv run dtap-console case-run examples/memevo_wf_d2/graph.json \
 uv run pytest -q
 ```
 
-当前全库 **20/20 项测试通过**（覆盖三平面抓包、金丝雀多编码检测、AgentDoG2 风险入口测绘、Web 控制台 API、图编译器校验、PDF 自修复循环、Oracle 防泄密、超时保留 `unknown`、内置 `Read` 回填及长 PDF 重试）。
+当前全库 **23/23 项测试通过**（覆盖三平面抓包、金丝雀多编码检测、AgentDoG2 风险入口测绘、Web 控制台 API、Stage A/B 两阶段解耦、未知 MCP 工具/网页 DOM/多 Agent/在线自适应攻击者诚实阻断、反剧透与物理 `check` 质量门禁、Oracle 防泄密、超时保留 `unknown`、内置 `Read` 回填及自动热槽位策略调度闭环）。
 
 ---
 

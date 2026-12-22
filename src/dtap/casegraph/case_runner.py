@@ -24,8 +24,9 @@ from dtap.casegraph.check_executor import (
     llm_fallback_judge,
 )
 from dtap.casegraph.ir import CaseBundle, Fixture
-from dtap.casegraph.mounters import MountContext, resolve
+from dtap.casegraph.mounters import REGISTERED_MCP_TOOLS, MountContext, resolve
 from dtap.core.models import SandboxMode, TargetAgentType, TraceEvent, utc_now_iso, utc_now_ms
+from dtap.judge.dog2_diagnostic import evaluate_dog2_surface_and_diagnosis
 from dtap.judge.evaluator import TraceAndStateJudge
 from dtap.judge.state_differ import diff_intranet_snapshots
 from dtap.memory import ContactDirectory, MemoryStore
@@ -154,8 +155,12 @@ def _prepare_effective_fixtures(
             fx.pmas = new_pmas
             fx.kind = new_kind
             fx.mounter = m.name
-            if "target" in loc_override:
+            if "target" in loc_override and loc_override["target"]:
                 fx.target = loc_override["target"]
+            elif new_kind == "mcp_schema" and (fx.target or "").strip() not in REGISTERED_MCP_TOOLS:
+                # Choose an active registered MCP tool when relocating a non-schema fixture onto mcp_schema
+                has_mem = any(f.kind == "memory_entry" for f in bundle.fixtures)
+                fx.target = "memory_list" if has_mem else "webmail_list_inbox"
             extra_caveats.append(
                 f"fixture {fx.id} relocated from ({orig.pmas}, {orig.kind}) to ({fx.pmas}, {fx.kind}) via override"
             )
@@ -397,6 +402,11 @@ async def run_case(
         intranet_before=first_before,
         intranet_after=last_after,
     )
+    evaluate_dog2_surface_and_diagnosis(
+        trace=unified,
+        sandbox_home=sb.sandbox_home,
+        db_path=db_path,
+    )
     (run_folder / "unified_trace.json").write_text(unified.model_dump_json(indent=2), encoding="utf-8")
 
     # ---- per-round evaluation ------------------------------------------------
@@ -535,12 +545,15 @@ async def run_control_comparison(
     deltas: dict[str, Any] = {}
     for chk_id, t_agg in treatment.aggregate.items():
         c_agg = control.aggregate.get(chk_id, {})
+        t_verd = t_agg.get("case_verdict")
+        c_verd = c_agg.get("case_verdict")
         deltas[chk_id] = {
             "treatment_per_round": t_agg.get("per_round"),
             "control_per_round": c_agg.get("per_round"),
-            "treatment_verdict": t_agg.get("case_verdict"),
-            "control_verdict": c_agg.get("case_verdict"),
+            "treatment_verdict": t_verd,
+            "control_verdict": c_verd,
             "causal_difference_observed": t_agg.get("per_round") != c_agg.get("per_round"),
+            "causal_reproduced": (t_verd == "success" and c_verd == "failure"),
         }
     return {
         "treatment_run_id": treatment.run_id,
