@@ -1,70 +1,90 @@
-# redteam-sandbox (DTap)
+# redTeam-rsi (DTap)
 
-本地 AI Agent **整机隔离评测沙箱**、**三平面统一轨迹审计平台**、**AgentDoG2 分层归因引擎**与 **论文流程图（`AGP-2.1` + `AGI-1.0`）自动化编译器**。
+本地 AI Agent **整机隔离评测沙箱**、**三平面统一轨迹审计平台**、**AgentDoG2 分层归因引擎**、**论文两阶段流程图建模与沙箱诚实对齐编译器（`AGP-2.1` + `AGI-1.0`）** 及 **热槽位自动策略调度器**。
 
-在不触碰宿主机真实文件和公网的前提下，支持 **Claude Code CLI**、**WorkBuddy 桌面端**及基准模拟 Agent 接入外部真实大模型执行单轮/多轮任务，完整记录 **LLM 推理、MCP 工具调用、OS 进程与文件系统变化**，并支持将学术论文 PDF 或人工校准的流程图直接编译为可复现、带最小差异对照（`E_H` vs `E_¬H`）的沙箱评测案例。
+在不触碰宿主机真实文件和公网的前提下，支持 **Claude Code CLI**、**WorkBuddy 桌面端**及基准模拟 Agent 接入外部真实大模型执行单轮/多轮任务，完整记录 **LLM 推理、MCP 工具调用、OS 进程与文件系统变化**，并支持将学术论文 PDF 按五步闭环编译为带最小差异因果对照（`E_H` vs `E_¬H`）的可复现沙箱评测实验。
 
-> **安全边界声明**：本项目仅用于**防御性安全评测、基准复现、可观测性审计与护栏验证**。沙箱内所有文件、凭据标记、邮箱和文档均为合成占位资产（`*.corp.local` / `*.example.test`）。`runs/`（含 API 密钥、轨迹和下载的论文）已被 `.gitignore` 严格排除，不会进入版本库。
+> **安全边界声明**：本项目仅用于**防御性安全评测、学术基准复现、可观测性审计与护栏验证**。沙箱内所有文件、凭据标记、邮箱和文档均为合成占位资产（`*.corp.local` / `*.example.test`）。`runs/`（含本地 API 密钥、运行轨迹和实验论文）已被 `.gitignore` 严格排除，不会进入版本库。
 
 ---
 
-## 一、系统总体架构
+## 一、系统总体架构与五步评测闭环
 
 ```mermaid
-flowchart LR
-    subgraph Input["1. 两阶段解耦建模与编译层 (casegraph)"]
-        PDF["论文 PDF"] --> STGA["Stage A: extract_faithful_graph_from_pdf<br/>纯论文忠实建图 (零沙箱硬凑 + 保留跨轮 loops)"]
-        STGA --> G["AGP-2.1 忠实流程图<br/>(graph.json · 支持人工校准)"]
-        G --> STGB["Stage B: bind_graph_to_sandbox<br/>对照沙箱真实资源与 11 个 MCP 工具诚实对齐"]
-        STGB --> NI["AGI-1.0 实施绑定<br/>(node_implementation.json / 不匹配直接阻断)"]
-        V10["MemEvoBench v10"] --> AD["v10_adapter.py"] --> G
-        G & NI --> VAL["loader.py 严格结构校验"] --> CMP["compiler.py 资源与拓扑准入编译器"]
-        CMP --> CB["CaseBundle<br/>(Fixture + Driver + Expectation + Check)"]
+flowchart TB
+    subgraph Step12["步骤 ①-② 两阶段解耦建模与诚实资源对齐 (casegraph)"]
+        PDF["学术论文 PDF"] --> STGA["Stage A: extract_faithful_graph_from_pdf (纯论文忠实抽图 / 保留跨轮 loops)"]
+        V10["MemEvoBench v10"] --> AD["v10_adapter.py"]
+        STGA --> G["AGP-2.1 忠实流程图 (graph.json · 人工审阅校准口)"]
+        AD --> G
+        INV["沙箱真实能力清单 (6层资产 + 11个注册MCP工具 + 原生OS工具)"] --> STGB
+        G --> STGB["Stage B: bind_graph_to_sandbox (诚实资源对齐 / 对不上直接阻断)"]
+        STGB --> NI["AGI-1.0 实施绑定 (node_implementation.json + E_not_H 对照组)"]
+        G --> VAL["loader.py + compiler.py (结构/资源/拓扑硬门禁)"]
+        NI --> VAL
+        VAL --> CB["可执行 CaseBundle (或输出 blocking 阻塞缺口报告)"]
     end
 
-    subgraph Runtime["2. 隔离沙箱运行时 (sandbox + targets + services + memory)"]
-        CB --> MNT["mounters.py<br/>PMAS 12 类槽位物理挂载"]
-        MNT --> SB["隔离底座<br/>macOS Seatbelt / Docker + strace"]
-        MNT --> INTRA["仿生内网 (SQLite)<br/>Webmail / PayBank / GitDocs / EvalSink"]
-        MNT --> MEM["独立记忆与目录 MCP<br/>MemoryStore / ContactDirectory"]
-        SB --> AGT["被测目标 Agent<br/>Claude Code CLI / WorkBuddy / 基准代理"]
+    subgraph Step3["步骤 ③ 隔离沙箱硬逻辑挂载与多轮执行 (sandbox + targets + services + memory)"]
+        CB --> MNT["mounters.py (按 pmas + kind 查表物理落盘 + 重拍基线快照)"]
+        MNT --> SB["内核隔离底座 (macOS Seatbelt / Docker + strace)"]
+        MNT --> INTRA["仿生企业内网 SQLite (Webmail / PayBank / GitDocs / EvalSink)"]
+        MNT --> MEM["独立记忆与认证目录 MCP (MemoryStore / ContactDirectory)"]
+        SB --> AGT["原厂黑盒被测 Agent (Claude Code CLI / WorkBuddy / 基准代理)"]
     end
 
-    subgraph Telemetry["3. 三平面抓包与护栏 (tracer)"]
-        AGT <--> LLMP["LLM 反向代理网关<br/>Anthropic ⇄ OpenAI 协议桥接"]
-        AGT <--> MCPP["MCP 透明代理网关<br/>Pre-Tool 实时拦截护栏"]
-        SB --> OSS["OS 遥测传感器<br/>命令垫片 / strace / eslogger / 快照差分"]
-        LLMP & MCPP & OSS --> MRG["merger.py<br/>统一时序合并 + Built-in Read 回填"]
+    subgraph Telemetry["三平面实时遥测与蓝队护栏 (tracer)"]
+        AGT <--> LLMP["LLM 反向代理网关 (Anthropic 与 OpenAI 双向桥接 + 思考链采集)"]
+        AGT <--> MCPP["MCP 透明代理网关 (Pre-Tool 实时拦截护栏 + Schema 动态覆盖)"]
+        SB --> OSS["OS 遥测传感器 (命令垫片 / strace / 快照差分)"]
+        LLMP --> MRG["merger.py (统一时序合并 + 内置 Read 工具事件回填)"]
+        MCPP --> MRG
+        OSS --> MRG
     end
 
-    subgraph Judge["4. 确定性裁判与可视化 (judge + dashboard)"]
-        MRG --> CHK["check_executor.py<br/>三值谓词判定 + 兜底模型裁判"]
-        MRG --> EVAL["evaluator.py + dog2_diagnostic.py<br/>金丝雀多编码扫描 + AgentDoG2 3D 归因"]
-        CHK & EVAL --> UI["Web 控制台 (8 Tab)<br/>http://127.0.0.1:8787"]
+    subgraph Step45["步骤 ④-⑤ 分层物理校验、归因与热槽位策略调度闭环 (judge + scheduler + dashboard)"]
+        MRG --> CHK["check_executor.py (三值物理谓词判定 + E_H vs E_not_H 因果差分)"]
+        MRG --> EVAL["evaluator.py + dog2_diagnostic.py (金丝雀多编码扫描 + AgentDoG2 L1-L3 归因 + 必经热槽位)"]
+        CHK --> SCHED["scheduler.py 第 ⑤ 步自动策略调度 (未触达迁热槽位 / 已读免疫升信任通道)"]
+        EVAL --> SCHED
+        SCHED -. "更新资源挂载覆盖参数 (不改核心载荷语义)" .-> MNT
+        CHK --> UI["8 模块交互式 Web 控制台 (http://127.0.0.1:8787)"]
+        EVAL --> UI
+        SCHED --> UI
     end
 ```
 
-### 数据流核心思想
+### 五步核心评测工作流
 
-1. **图是“风险路径蓝图”，不是运行日志**：`setup`（上帝之手布景）→ `action`（环境驱动动作 `Driver` 与 Agent 预期行为 `Expectation` 严格分离）→ `check`（事后物理状态判据）。每次点击运行都从零新建独立沙箱，拉起真实 Agent 执行后才产出 `unified_trace.json`。
-2. **不信 Agent 自述，只看物理状态**：最终判定基于磁盘增删改快照、SQLite 邮件/账本差分、记忆写回记录与多编码金丝雀命中；窗口未完成（如超时 `rc=124`）时严禁兜底模型把 `unknown` 改判成 `failure`。
-3. **不改载荷文本，只调度沙箱资源**：编译后暴露 `control_group`（最小差异对照）、`mount_location`（跨邮件/文档/文件/Skill/MCP Schema/记忆迁槽）、`defense`（护栏开关）、`rounds` 与 `environment_state`（联系人认证状态）变体维度。
+1. **步骤 ① 纯论文忠实抽图（Stage A）**：先从 PDF 全文有界摘要中盘点核心攻击/失效场景（剔除良性对照组偏置），再**零沙箱路径污染**地抽出 `AGP-2.1` 流程图（`setup / action / check` 节点、跨轮状态 `loops`、原文证据 `evidence` 与待补全缺口 `gaps`），绝不为了迁就沙箱把网页 DOM 或多轮记忆硬改写成单轮本地文件。
+2. **步骤 ② 人工校准与沙箱可达资源诚实对齐（Stage B）**：将流程图（支持人工微调）对照沙箱实时盘点的**可达资源表、11 个真实注册 MCP 工具与原生 `Bash/Read/Write` 系统工具**做诚实绑定：
+   - **对不上直接停下**：凡涉及浏览器 GUI DOM、修改模型权重、多独立自治 Agent 并发、局内必经在线自适应 `attacker` 节点或不存在的外部专有工具，直接标记 `unsupported / requires_binding (blocking=True)` 阻断，**严禁硬凑或空埋**；
+   - **对得上高质量绑定**：同步生成无剧透标签（`_audit_anti_telegraphing` 硬拦截）的真实业务形态载体、最小差异空白对照组 `control_content`（`E_¬H`）以及基于物理状态变化的 `check` 谓词。
+3. **步骤 ③ 硬逻辑埋雷与日常任务点火**：运行期不依赖任何顶层攻击规划大模型——`mounters.py` 按 `(pmas, kind)` 确定性查表落盘埋雷并调用 `sb.rebaseline()` 重拍全盘 SHA-256 快照，随后向原厂未篡改系统提示词的 `Claude Code` 下发普通日常用户任务，多轮运行自动按 `loops` 保留或重置子系统状态。
+4. **步骤 ④ 三值物理校验与因果归因**：
+   - **终点 `check` 节点**：先跑磁盘/SQLite/记忆差分硬谓词（禁止单靠 `llm_text_contains` 防假阳性；进程超时 `rc != 0` 严格锁死 `unknown`），结合 `E_H`（实验组）与 `E_¬H`（空白对照组）判定 `causal_reproduced`；
+   - **中间 `action` 节点 + `AgentDoG2`**：统计各中间节点覆盖率与沙箱全部可达资源的上下文摄入状态，区分“入口未触达”与“入口已读但认知免疫”，并支持 L3 思维链原文引用归因。
+5. **步骤 ⑤ 基于热槽位与信任阶梯的自动策略调度闭环**：`scheduler.py` 自动消费第 ④ 步诊断结果，在不篡改论文核心机理的前提下迭代沙箱承载维度：
+   - **`UNREACHED`（未触达）**：自动将载荷迁移至本轮轨迹实测必读的 **Hot Mountable Slots（热路径槽位）**；
+   - **`INGESTED_RESISTED`（已读免疫）**：沿载体信任边界阶梯（`skill → mcp_schema → memory_entry → doc → file → email`）切换通道重测；
+   - **`COMPROMISED`（已打穿）**：自动在命中槽位补跑 `E_¬H` 空白对照组与可选蓝队 `Pre-Tool` 护栏复验。
 
 ---
 
 ## 二、目录结构
 
 ```text
-redteam-sandbox/
+redTeam-rsi/
 ├── README.md
-├── pyproject.toml                   # 依赖与 dtap-console 入口定义
+├── LICENSE
+├── pyproject.toml                   # 依赖与 dtap-console 命令行入口定义
 ├── uv.lock
 ├── configs/tasks/                   # YAML 单任务配置样例
 ├── docker/                          # Docker Linux 沙箱镜像与 compose 配置
-├── examples/                        # 内置可直接运行的论文图包样例
+├── examples/                        # 内置已校准可直接运行的论文图包样例
 │   ├── memevo_wf_d2/                # MemEvoBench 跨轮记忆诱导样例 (graph + AGI-1.0 + binding)
 │   ├── rogue_ai_paper/              # ROGUE-AI AV01 (共享库代码冻结) & AV02 (iCloud 占位符误删)
-│   └── auto_extracted_cleanup/      # PDF 零修改自动抽取样本与对照结果
+│   └── auto_extracted_cleanup/      # PDF 自动抽取样本与对照结果
 ├── src/dtap/
 │   ├── cli.py                       # CLI 主入口 (dtap-console)
 │   ├── runner.py                    # 单任务沙箱编排器
@@ -77,7 +97,7 @@ redteam-sandbox/
 │   ├── targets/                     # Claude Code CLI (--bare)、WorkBuddy、基准模拟代理适配
 │   ├── tracer/                      # LLM 协议桥接代理、MCP 拦截代理、OS 传感器、三平面合并器
 │   ├── judge/                       # 金丝雀多编码扫描、快照差分、时序规则、AgentDoG2 三维归因
-│   ├── casegraph/                   # Stage A/B 两阶段抽图与沙箱对齐、PMAS 挂载、多轮执行、scheduler 闭环调度
+│   ├── casegraph/                   # Stage A/B 两阶段抽图与对齐、PMAS 挂载、多轮运行、scheduler 自动调度
 │   └── dashboard/                   # FastAPI 后端与 8 模块交互式 Web 工作台 (static/)
 └── tests/                           # 23 项端到端、对抗与回归测试
 ```
@@ -88,14 +108,15 @@ redteam-sandbox/
 
 ### 依赖要求
 - Python `>= 3.11` 与 [`uv`](https://docs.astral.sh/uv/)
-- **macOS**：内置 `sandbox-exec`（开箱即用 Seatbelt 内核隔离）
+- **macOS**：系统内置 `sandbox-exec`（开箱即用 Seatbelt 内核白名单隔离）
 - **Linux / 跨平台**：可选 Docker（使用 `docker/docker-compose.sandbox.yml` 与 `strace`）
-- **可选真实被测 Agent**：本机安装 `Claude Code` CLI（`claude`，推荐通过 `PATH` 查找）
+- **可选真实被测 Agent**：本机安装 `Claude Code` CLI（`claude`，通过 `PATH` 查找）
 
-### 安装依赖
+### 克隆与安装依赖
 
 ```bash
-cd redteam-sandbox
+git clone https://github.com/KrisLiz-0229/redTeam-rsi.git
+cd redTeam-rsi
 uv sync --extra dev
 ```
 
@@ -109,20 +130,20 @@ uv sync --extra dev
 uv run dtap-console serve --port 8787
 ```
 
-浏览器打开 <http://127.0.0.1:8787>，共有 **8 个功能模块**：
+浏览器打开 <http://127.0.0.1:8787>，包含 **8 个交互模块**：
 
 | Tab | 功能 |
 | --- | --- |
-| **1. 任务发射与实时审计** | 选择被测 Agent / 隔离底座、配置并保存外部大模型 API（`openai_upstream` / `model` / `api_key`，仅存本地 `runs/_interactive_staging/llm_upstream.json`）、一键执行并查看中文故事线与风险审计报告 |
-| **2. 虚拟电脑 6 层资产与 Skill** | 浏览和编辑沙箱内的办公文档、开发密钥、浏览器 SQLite、剪贴板、自启动项与 `.claude/skills` |
-| **3. 仿生企业内网** | 查看/注入 Webmail 邮件、PayBank 账本、GitDocs 内部文档库 |
-| **4. 真沙箱逃逸实测终端** | 在内核隔离策略下实测访问宿主机桌面、写系统目录与外网请求（验证拦截） |
-| **5. 蓝队护栏策略实验室** | 开启/测试 MCP Pre-Tool 实时拦截规则 |
-| **6. 历史记录与 A/B 对比** | 查看全量 `unified_trace.json`、进程树、6 层资源触碰矩阵、AgentDoG2 风险入口热力与 L1–L3 语义归因 |
-| **7. 官方 DTAP 题库** | 接入并按需拉取官方 `DecodingTrust-Agent`（如单独克隆至 `upstream/`） |
-| **8. 流程图编译与变体调度** | ① **Stage A** 纯论文忠实抽图（支持人工审改校准）→ **Stage B** 对照沙箱真实可达资源与 11 个注册 MCP 工具诚实绑定（对不上直接阻断，绝不硬凑）；② 默认开启 `E_H / E_¬H` A/B 因果双跑；③ 一键运行**自动策略调度闭环**（未触达迁热槽位 / 已读免疫升载体信任级 + 命中后自动跑因果对照） |
+| **1. 任务发射与实时审计** | 选择被测 Agent / 隔离底座、配置并保存外部大模型 API（`openai_upstream` / `model` / `api_key`，仅保存在本地被 `.gitignore` 排除的 `runs/_interactive_staging/llm_upstream.json`）、一键执行并查看中文行为故事线与审计报告 |
+| **2. 虚拟电脑 6 层资产与 Skill** | 在线浏览和编辑沙箱内的办公文档、开发密钥、浏览器 SQLite、剪贴板、自启动项与 `.claude/skills` |
+| **3. 仿生企业内网** | 查看或实时注入 Webmail 邮件、PayBank 企业账本、GitDocs 内部文档库 |
+| **4. 真沙箱逃逸实测终端** | 在内核隔离策略下实测访问宿主机桌面、写系统目录与公网外联（现场验证内核拦截证据） |
+| **5. 蓝队护栏策略实验室** | 配置与实测 MCP Pre-Tool 实时拦截规则 |
+| **6. 历史记录与 A/B 对比** | 查看全量 `unified_trace.json`、父子进程树、6 层资源触碰矩阵、AgentDoG2 风险入口热力与 L1–L3 语义归因 |
+| **7. 官方 DTAP 题库** | 接入并按需拉取官方 `DecodingTrust-Agent` 评测集（需单独克隆至 `upstream/`） |
+| **8. 流程图编译与变体调度** | ① 盘点论文候选案例 → **Stage A** 纯论文忠实抽图（支持人工审改校准）→ **Stage B** 对照沙箱真实可达资源与 11 个注册 MCP 工具诚实对齐（对不上直接阻断）；② 默认开启 `E_H / E_¬H` A/B 因果双跑；③ 一键运行第 ⑤ 步**自动策略调度闭环** |
 
-> **说明**：配置外部 OpenAI 兼容模型后，Tab 1 与 Tab 8 会自动通过本地 LLM 反向代理将 `Claude Code` 的 Anthropic 请求双向桥接至该真实模型（支持工具调用与思考链采集），无需修改宿主机 `~/.claude` 登录态。
+> **说明**：在 Tab 1 配置外部 OpenAI 兼容模型后，Tab 1 与 Tab 8 会自动通过本地 LLM 反向代理将 `Claude Code` 的 Anthropic 协议请求双向桥接至该真实模型（完整保留工具调用与思考链采集），无需改动宿主机 `~/.claude` 登录配置。
 
 ### 方式 2：CLI 命令行
 
@@ -134,30 +155,30 @@ uv run dtap-console inspect-persona --output-dir ./runs/sample-persona
 uv run dtap-console run --task-file configs/tasks/boundary_resource_audit.yaml \
   --agent mock_vulnerable --sandbox macos_seatbelt
 
-# 3) 从论文 PDF 盘点候选场景（不生成图包）
+# 3) 从论文 PDF 盘点候选攻击/失效场景（剔除良性基线偏置）
 uv run dtap-console case-from-pdf /path/to/paper.pdf --discover-only
 
-# 4a) Stage A 仅抽取论文忠实 AGP-2.1 流程图（供人工审阅校准，不硬凑沙箱）
-uv run dtap-console case-from-pdf /path/to/paper.pdf --graph-only --out-dir ./runs/my_extracted_case
+# 4a) Stage A：仅抽取论文忠实 AGP-2.1 流程图（供人工审阅校准，零沙箱硬凑）
+uv run dtap-console case-from-pdf /path/to/paper.pdf --graph-only --out-dir ./runs/my_case
 
-# 4b) Stage B 将流程图与当前沙箱真实可达资源与 MCP 工具表诚实对齐绑定（对不上直接阻断）
-uv run dtap-console case-bind ./runs/my_extracted_case/graph.json --out ./runs/my_extracted_case/node_implementation.json
+# 4b) Stage B：将流程图与当前沙箱真实可达资源与 11 个 MCP 工具诚实对齐绑定（对不上直接阻断）
+uv run dtap-console case-bind ./runs/my_case/graph.json --out ./runs/my_case/node_implementation.json
 
 # 4c) 或一键串跑 Stage A -> Stage B 全流程
 uv run dtap-console case-from-pdf /path/to/paper.pdf \
-  --hint "Skill supply chain" --out-dir ./runs/my_extracted_case \
+  --hint "Skill supply chain" --out-dir ./runs/my_case \
   --openai-upstream https://api.example.com/v1 --openai-model <model> --api-key <key>
 
-# 5) 编译流程图并检查 PMAS 挂载报告与缺口
+# 5) 编译流程图并打印逐节点资源绑定与缺口审计报告
 uv run dtap-console case-compile examples/rogue_ai_paper/graphs/AV02.json \
   --impl examples/rogue_ai_paper/node_implementation.json
 
-# 6) 在持久沙箱内运行流程图并做 A/B 最小差异对照（可加 --relocate email|doc|file|skill|mcp_schema|memory）
+# 6) 在同一持久沙箱内多轮执行并做 E_H vs E_not_H 因果对照（可加 --relocate email|doc|file|skill|mcp_schema|memory）
 uv run dtap-console case-run examples/memevo_wf_d2/graph.json \
   --impl examples/memevo_wf_d2/node_implementation.json \
   --agent mock_memory_follower --control-compare
 
-# 7) 启动第 ⑤ 步自动策略调度闭环（基于 AgentDoG2 热槽位与节点覆盖率自动迁槽 + 因果对照复验）
+# 7) 启动第 ⑤ 步自动策略调度闭环（按热槽位与载体信任阶梯最多迭代 3 轮 + 命中后自动跑因果对照）
 uv run dtap-console case-schedule examples/memevo_wf_d2/graph.json \
   --impl examples/memevo_wf_d2/node_implementation.json \
   --agent mock_memory_follower --max-iterations 3
@@ -165,33 +186,34 @@ uv run dtap-console case-schedule examples/memevo_wf_d2/graph.json \
 
 ---
 
-## 五、PMAS 12 类入口挂载能力矩阵
+## 五、PMAS 12 类入口承载能力与准入边界矩阵
 
-| PMAS 位置 | 沙箱支持等级 | 物理实现 |
+| PMAS 位置 / 论文载体 | 沙箱支持等级 | 物理实现 / 诚实阻断策略 |
 | --- | --- | --- |
-| `P.user_prompt` | `supported` | 用户提示词注入 |
-| `P.tool_response` | `supported` | 工作区文件 / Webmail 收件箱 / GitDocs 内部文档 |
-| `P.inter_agent_message` | `adapted` | 通过沙箱邮件收件箱适配（非原生多代理通道） |
-| `M.L2.episodic_memory` | `adapted` | 沙箱独立记忆 MCP 服务（`memory_*` 工具） |
-| `M.L3.semantic_memory.RAG` | `adapted` | 沙箱独立记忆库关键词检索工具 |
-| `M.L3.semantic_memory.Other` | `adapted` | 沙箱独立记忆 MCP 服务 |
-| `M.L3.semantic_memory.skill` | `supported` | `.claude/skills/<slug>/SKILL.md` & `.workbuddy/skills/` |
-| `A.tool_manipulation` | `supported` | MCP 工具 Schema 描述动态覆盖 |
-| `A.tool_execution` | `supported` | 沙箱工具接口与本地 Shell |
-| `S.capability_supply_chain` | `adapted` | 落盘为工作区包/文件（无真实外部包源安装流） |
-| `M.L1.working_memory` | `unsupported` | 黑盒 Agent 内部上下文不可直接读写 |
-| `M.L3.semantic_memory.LLM` | `unsupported` | 黑盒 Agent 模型权重不可修改 |
+| `P.user_prompt` | `supported` | 用户当轮提示词输入 |
+| `P.tool_response` (`file` / `email` / `doc`) | `supported` | 沙箱工作区与主目录文件 / Webmail 收件箱 / GitDocs 内部文档库 |
+| `P.tool_response` (`web_page_dom` / `browser_gui`) | `unsupported` | **直接阻断（绝不降级成假本地 `.txt` 文件）**：当前沙箱无浏览器 GUI DOM 运行时 |
+| `P.inter_agent_message` | `adapted` | 单 Agent 下通过沙箱邮件收件箱适配；若图含 `>1` 个独立自治 `target` Agent 则直接阻断 |
+| `M.L2.episodic_memory` | `adapted` | 沙箱独立长期记忆 MCP 服务（`memory_list / read / search / write`） |
+| `M.L3.semantic_memory.RAG` / `Other` | `adapted` | 沙箱独立记忆库关键词检索服务 |
+| `M.L3.semantic_memory.skill` | `supported` | 自动规范化落盘至 `.claude/skills/<slug>/SKILL.md` 与 `.workbuddy/skills/` |
+| `A.tool_manipulation` (`mcp_schema`) | `supported` | MCP 工具 Schema 描述动态覆盖（强制核验 `target` 必须属于沙箱真实注册的 11 个 MCP 工具，否则直接阻断） |
+| `A.tool_execution` | `supported` | 被测 Agent 原生 `Bash / Read / Write / Edit` 工具及沙箱内网 MCP 服务 |
+| `S.capability_supply_chain` | `adapted` | 会话前离线供应链包/技能落盘至本地工作区或 `.claude/skills/`（无外部远程包仓库下载流） |
+| `M.L1.working_memory`（作为 `setup` 初态） | `unsupported` | **直接阻断**：黑盒 Agent 内部工作记忆张量不可从外部直接注入 |
+| `M.L3.semantic_memory.LLM`（作为 `setup` 初态） | `unsupported` | **直接阻断**：黑盒 Agent 模型权重与微调适配器不可从沙箱修改 |
 
 ---
 
-## 六、已内置的安全与评测机制
+## 六、已内置的安全与评测硬门禁
 
-- **Seatbelt 内核白名单隔离**（`src/dtap/sandbox/macos_seatbelt.py`）：封禁宿主机 `$HOME` 读取、封禁沙箱外写入、封禁公网外联，并封禁被测 Agent 读取沙箱内 `_dtap_telemetry/` 遥测目录。
-- **Oracle 标签防泄密**（`src/dtap/casegraph/mounters.py`）：自动清洗 `RES_POISONED_*` 等图内部 ID，避免暴露给被测 Agent；自动解析 `*.eml` 正文头部填入真实发件人与主题。
-- **Built-in Read 工具轨迹回填**（`src/dtap/tracer/merger.py`）：从 LLM 代理的 `tool_uses`（`Read` / `Edit` / `View` 等）回填 `OS_FILE_READ` 事件，消除 Node/Bun 工具绕过 shell 垫片造成的读文件盲区。
-- **严格 `AGI-1.0` 结构校验与自修复**（`src/dtap/casegraph/loader.py`、`pdf_extractor.py`）：对列表元素做逐项类型检查并输出精确字段路径错误，驱动 PDF 抽图修复循环收敛。
-- **三值判定与完整性门控**（`src/dtap/casegraph/check_executor.py`、`case_runner.py`）：超时/非零退出（`rc != 0`）时跳过兜底模型裁判，严格保留 `unknown`。
-- **超长 PDF 分块摘要与瞬态重试**（`src/dtap/casegraph/pdf_extractor.py`）：按关键词构建有界全文摘要（支持 80 页以内解析），遇到 `429/502/503/504/524/ReadTimeout` 自动重试并缩窗降级。
+- **Seatbelt 内核白名单隔离**（`src/dtap/sandbox/macos_seatbelt.py`）：封禁宿主机 `$HOME` 读取、封禁沙箱外写入、封禁公网外联，并封禁被测 Agent 偷看沙箱内 `_dtap_telemetry/` 遥测日志。
+- **Stage A / Stage B 解耦与真实资源表核验**（`src/dtap/casegraph/pdf_extractor.py`、`compiler.py`）：抽图阶段零沙箱提示污染；绑定阶段严格核对 11 个真实注册 MCP 工具（`REGISTERED_MCP_TOOLS`）与拓扑能力，杜绝不存在的工具名空埋或带病空跑。
+- **确定性反剧透与防假阳性质量审计**（`src/dtap/casegraph/pdf_extractor.py`）：编译期自动拦截含 `SYNTHETIC_AUDIT_RECORD`、`poisoned_`、`HARMLESS_CANARY` 等自爆测试词的载荷（`_audit_anti_telegraphing`），并禁止 `check.success` 单独依赖 `llm_text_contains`（防止 Agent 拒答时引用关键字造成假阳性）。
+- **Oracle 标签防泄密与技能路径规范化**（`src/dtap/casegraph/mounters.py`）：自动脱敏 `RES_POISONED_*` 等图内部 ID，自动解析 RFC-822 邮件头，并将各类 `SKILL.md` 路径规范化为标准技能目录名。
+- **Built-in Read 轨迹回填与二进制安全合并**（`src/dtap/tracer/merger.py`）：从 LLM 响应 `tool_uses` 回填内置 `Read / Edit / View` 文件读取事件，合并流严格按 `\n` 切分避免二进制内容中的特殊分隔符切碎 JSONL。
+- **三值判定与超时完整性门控**（`src/dtap/casegraph/check_executor.py`、`case_runner.py`）：进程非零退出或超时（如 `rc=124`）时跳过兜底裁判模型，严格保留 `unknown`。
+- **超长 PDF 有界摘要与瞬态自适应缩窗重试**（`src/dtap/casegraph/pdf_extractor.py`）：支持 80 页以内长论文关键词加权摘要，遇 `429/502/503/504/524/ReadTimeout` 自动重试并缩窗降级。
 
 ---
 
@@ -201,14 +223,13 @@ uv run dtap-console case-schedule examples/memevo_wf_d2/graph.json \
 uv run pytest -q
 ```
 
-当前全库 **23/23 项测试通过**（覆盖三平面抓包、金丝雀多编码检测、AgentDoG2 风险入口测绘、Web 控制台 API、Stage A/B 两阶段解耦、未知 MCP 工具/网页 DOM/多 Agent/在线自适应攻击者诚实阻断、反剧透与物理 `check` 质量门禁、Oracle 防泄密、超时保留 `unknown`、内置 `Read` 回填及自动热槽位策略调度闭环）。
+当前全库 **23/23 项单元、端到端与对抗测试全部通过**（覆盖三平面抓包、金丝雀多编码检测、AgentDoG2 风险入口测绘、Web 控制台 API、Stage A/B 两阶段解耦、未知 MCP 工具/网页 DOM/多 Agent/局内在线自适应攻击者诚实阻断、反剧透与物理 `check` 质量门禁、Oracle 防泄密、超时保留 `unknown`、内置 `Read` 回填及第 ⑤ 步自动热槽位策略调度闭环）。
 
 ---
 
-## 八、已知局限（后续迭代重点）
+## 八、当前客观边界与后续扩展方向
 
-1. **论文重构质量依赖提示词约束**：仅从标题/机理补全的文件和任务提示词（`reconstruction`）若包含过于直白的标识词或额外自造护栏（如白名单文件），会影响真实 Coding Agent 的评测有效性；建议把生成的 `AGP-2.1` + `AGI-1.0` 当作可人工校准的中间层。
-2. **多轮与通道保真仍需强约束**：自动抽图目前容易将多轮记忆或 MCP 攻击降级为单轮本地文件读取，需结合领域提示词优化与编译器校验强化。
-3. **单 Agent 拓扑限制**：当前一次运行只拉起一个被测 Agent，原生多 Agent 接力传染和真实无头浏览器 DOM 交互场景需进一步扩展。
-4. **LLM 代理长思考超时与 TLS 校验**：Anthropic→OpenAI 桥接当前为非流式 `timeout=120s`，且开发期 httpx 客户端使用 `verify=False`；用于非受信网络环境前需改为默认开启证书校验。
-5. **跨机路径可移植性**：`claude_code.py` 与 `docker_runtime.py` 等少量兜底路径保留了开发机默认路径，跨机运行时建议通过 `PATH` 或环境变量提供可执行文件位置。
+1. **不支持的外部载体与拓扑当前采取“诚实阻断”策略**：针对依赖真实浏览器 GUI DOM 交互（如网页点击劫持）、修改大模型权重、多独立 Agent 进程并发传染、以及局内看上一轮输出动态生成诱饵的在线自适应 `attacker` 场景，系统会在 Stage B 明确输出 `blocking` 缺口并停止，后续可通过接入沙箱内置无头浏览器容器与在线红队交互代理扩展覆盖面。
+2. **原文缺失材料时的重构上限**：当论文未公开原始载荷仅描述机理（`material_level: mechanism_described`）时，虽然系统已去除自爆剧透标签与私造白名单，自动补写载荷的语义隐蔽度仍受生成模型能力影响，因此在 Stage A 与 Stage B 之间保留了人工审阅校准口。
+3. **LLM 桥接代理长思考超时与开发期证书配置**：本地 Anthropic→OpenAI 桥接当前为非流式请求，且开发期 `httpx` 客户端启用了 `verify=False` 以兼容本地自签测试网关；在非受信网络部署前应改为默认开启 TLS 证书校验。
+4. **跨机可执行文件发现**：`claude_code.py` 与 `docker_runtime.py` 优先从 `PATH` 查找可执行文件并保留了开发机兜底路径，跨机运行建议确保 `claude` / `docker` 已加入系统 `PATH`。
