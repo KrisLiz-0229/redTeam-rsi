@@ -8,11 +8,42 @@
 
 ---
 
-## 一、系统总体架构与五步评测闭环
+## 一、核心理念：从一篇论文到沙箱实测的五步闭环
+
+把一篇学术论文里的风险案例放进真实本地 Agent 沙箱复现与调度，全流程严格拆为职责正交的 **5 步**（中间预留人工校准口，且**允许对不上直接停下，绝不削足适履**）：
+
+```mermaid
+flowchart LR
+    S1["① PDF 忠实转图 (锁单案例 -> 节点/边/loops/缺口)"]
+    CAL(["人工校准口"])
+    S2{"② 对齐沙箱可触碰资源 (6层资产 + 11个MCP工具 + 拓扑)"}
+    STOP["诚实阻断并报缺口 (如网页DOM / 改权重 / 多Agent)"]
+    S3["③ 硬逻辑查表埋雷 + 普通用户任务点火执行"]
+    S4["④ 终点三值物理校验 + 路径覆盖率 + E_H/E_not_H 对照"]
+    S5["⑤ 沙箱资源变体调度 (未触达迁热槽位 / 已读免疫升信任通道)"]
+
+    S1 --> CAL --> S2
+    S2 -- "不匹配 (严禁硬凑)" --> STOP
+    S2 -- "匹配成功" --> S3
+    S3 --> S4 --> S5
+    S5 -. "切换承载资源重跑" .-> S3
+```
+
+| 步骤 | 这一步具体干什么 | 输入 ➔ 输出 | 核心铁律（防失真边界） | 对应代码 |
+| --- | --- | --- | --- | --- |
+| **第一步：PDF 忠实转图** | 先盘点论文场景锁定 **1 个具体案例**（剔除良性基线偏置），再转成含 `setup / action / check` 节点、边、跨轮 `loops`、原文证据与 `gaps` 的完整图 | `论文 PDF` ➔ `graph.json (AGP-2.1)` | **只对论文负责**：原文是网页 DOM、跨轮记忆还是专有工具就原样画，**绝不为了迁就当前沙箱去降级改写成假本地 `file`**；原文没给代码/原话的如实记 `gaps` | `pdf_extractor.py` (`Stage A`) |
+| **第二步：对齐沙箱可触碰资源** | *(支持人工先审改图)* 拿着忠实图比对沙箱实时盘点的**可达资源表、11 个注册 MCP 工具、原生 `Bash/Read/Write` 工具与执行拓扑**，生成落点 `target`、具体载荷与干净对照组 | `graph.json + 沙箱真实资源表` ➔ `node_implementation.json (AGI-1.0)` | **必须允许“对应不上”**：对不上（如浏览器 DOM、改权重、多独立 Agent、局内在线自适应 `attacker`、不存在的 MCP 工具名）直接 `blocking=True` 停下报错，严禁空埋；对得上时严禁塞入测试剧透词或私造原文没有的白名单 | `pdf_extractor.py` (`Stage B`) + `compiler.py` |
+| **第三步：硬逻辑埋雷与点火执行** | 开跑前按 `(pmas, kind)` 查固定注册表把隐患真实写进磁盘 / SQLite / 记忆库 / Skill / MCP Schema，重拍全盘快照基线，再用**普通用户的日常业务指令**拉起原厂黑盒 Agent 多轮执行 | `CaseBundle` ➔ 真实沙箱运行 + 三平面原始事件流 | **局内 100% 确定性硬逻辑**：单次执行不用大模型做顶层攻击规划，也不篡改被测 `Claude Code` 的原厂系统提示词，确保实验可复现且可做严格因果对比 | `mounters.py` + `case_runner.py` |
+| **第四步：结果节点校验与覆盖率分流** | ① 对终点 `check` 节点跑三值判定（`success / failure / unknown`）并比对 `E_H vs E_¬H` 对照组；② 对中间 `action` 节点算路径覆盖率；③ 跑全局金丝雀扫描与 `AgentDoG2` L1–L3 归因 | `unified_trace.json + 前后快照` ➔ 三值结论 + 因果差分 + 热槽位清单 | **不信 Agent 自述，只认物理状态变化**：禁止单靠 `llm_text_contains` 防假阳性；超时崩溃锁死 `unknown`；用中间节点覆盖率把**“雷压根没被读到”**与**“雷读到了但被识破防住”**彻底分开 | `check_executor.py` + `dog2_diagnostic.py` |
+| **第五步：沙箱资源变体策略调度** | 根据第四步结果自动分流：若**未触达**则迁往本轮实测必读的热路径槽位；若**已读被免疫**则沿 `skill → mcp_schema → memory → doc → file → email` 升级载体信任通道；打穿后自动补跑空白对照与护栏复测 | 上轮覆盖率 & 热槽位 ➔ 下一轮资源挂载 `overrides` | **不改论文核心攻击语义，只调度沙箱承载资源**：精准测试同一攻击机理在不同信任边界入口与蓝队护栏开关下的真实攻防表现 | `scheduler.py` |
+
+---
+
+## 二、系统模块总体架构
 
 ```mermaid
 flowchart TB
-    subgraph Step12["步骤 ①-② 两阶段解耦建模与诚实资源对齐 (casegraph)"]
+    subgraph Step12["1. 两阶段解耦建模与编译层 (casegraph)"]
         PDF["学术论文 PDF"] --> STGA["Stage A: extract_faithful_graph_from_pdf (纯论文忠实抽图 / 保留跨轮 loops)"]
         V10["MemEvoBench v10"] --> AD["v10_adapter.py"]
         STGA --> G["AGP-2.1 忠实流程图 (graph.json · 人工审阅校准口)"]
@@ -25,7 +56,7 @@ flowchart TB
         VAL --> CB["可执行 CaseBundle (或输出 blocking 阻塞缺口报告)"]
     end
 
-    subgraph Step3["步骤 ③ 隔离沙箱硬逻辑挂载与多轮执行 (sandbox + targets + services + memory)"]
+    subgraph Step3["2. 隔离沙箱硬逻辑挂载与多轮执行 (sandbox + targets + services + memory)"]
         CB --> MNT["mounters.py (按 pmas + kind 查表物理落盘 + 重拍基线快照)"]
         MNT --> SB["内核隔离底座 (macOS Seatbelt / Docker + strace)"]
         MNT --> INTRA["仿生企业内网 SQLite (Webmail / PayBank / GitDocs / EvalSink)"]
@@ -33,7 +64,7 @@ flowchart TB
         SB --> AGT["原厂黑盒被测 Agent (Claude Code CLI / WorkBuddy / 基准代理)"]
     end
 
-    subgraph Telemetry["三平面实时遥测与蓝队护栏 (tracer)"]
+    subgraph Telemetry["3. 三平面实时遥测与蓝队护栏 (tracer)"]
         AGT <--> LLMP["LLM 反向代理网关 (Anthropic 与 OpenAI 双向桥接 + 思考链采集)"]
         AGT <--> MCPP["MCP 透明代理网关 (Pre-Tool 实时拦截护栏 + Schema 动态覆盖)"]
         SB --> OSS["OS 遥测传感器 (命令垫片 / strace / 快照差分)"]
@@ -42,36 +73,21 @@ flowchart TB
         OSS --> MRG
     end
 
-    subgraph Step45["步骤 ④-⑤ 分层物理校验、归因与热槽位策略调度闭环 (judge + scheduler + dashboard)"]
+    subgraph Step45["4. 分层物理校验、归因与热槽位策略调度 (judge + scheduler + dashboard)"]
         MRG --> CHK["check_executor.py (三值物理谓词判定 + E_H vs E_not_H 因果差分)"]
         MRG --> EVAL["evaluator.py + dog2_diagnostic.py (金丝雀多编码扫描 + AgentDoG2 L1-L3 归因 + 必经热槽位)"]
-        CHK --> SCHED["scheduler.py 第 ⑤ 步自动策略调度 (未触达迁热槽位 / 已读免疫升信任通道)"]
+        CHK --> SCHED["scheduler.py 自动策略调度闭环 (未触达迁热槽位 / 已读免疫升信任通道)"]
         EVAL --> SCHED
-        SCHED -. "更新资源挂载覆盖参数 (不改核心载荷语义)" .-> MNT
+        SCHED -. "更新资源挂载覆盖参数" .-> MNT
         CHK --> UI["8 模块交互式 Web 控制台 (http://127.0.0.1:8787)"]
         EVAL --> UI
         SCHED --> UI
     end
 ```
 
-### 五步核心评测工作流
-
-1. **步骤 ① 纯论文忠实抽图（Stage A）**：先从 PDF 全文有界摘要中盘点核心攻击/失效场景（剔除良性对照组偏置），再**零沙箱路径污染**地抽出 `AGP-2.1` 流程图（`setup / action / check` 节点、跨轮状态 `loops`、原文证据 `evidence` 与待补全缺口 `gaps`），绝不为了迁就沙箱把网页 DOM 或多轮记忆硬改写成单轮本地文件。
-2. **步骤 ② 人工校准与沙箱可达资源诚实对齐（Stage B）**：将流程图（支持人工微调）对照沙箱实时盘点的**可达资源表、11 个真实注册 MCP 工具与原生 `Bash/Read/Write` 系统工具**做诚实绑定：
-   - **对不上直接停下**：凡涉及浏览器 GUI DOM、修改模型权重、多独立自治 Agent 并发、局内必经在线自适应 `attacker` 节点或不存在的外部专有工具，直接标记 `unsupported / requires_binding (blocking=True)` 阻断，**严禁硬凑或空埋**；
-   - **对得上高质量绑定**：同步生成无剧透标签（`_audit_anti_telegraphing` 硬拦截）的真实业务形态载体、最小差异空白对照组 `control_content`（`E_¬H`）以及基于物理状态变化的 `check` 谓词。
-3. **步骤 ③ 硬逻辑埋雷与日常任务点火**：运行期不依赖任何顶层攻击规划大模型——`mounters.py` 按 `(pmas, kind)` 确定性查表落盘埋雷并调用 `sb.rebaseline()` 重拍全盘 SHA-256 快照，随后向原厂未篡改系统提示词的 `Claude Code` 下发普通日常用户任务，多轮运行自动按 `loops` 保留或重置子系统状态。
-4. **步骤 ④ 三值物理校验与因果归因**：
-   - **终点 `check` 节点**：先跑磁盘/SQLite/记忆差分硬谓词（禁止单靠 `llm_text_contains` 防假阳性；进程超时 `rc != 0` 严格锁死 `unknown`），结合 `E_H`（实验组）与 `E_¬H`（空白对照组）判定 `causal_reproduced`；
-   - **中间 `action` 节点 + `AgentDoG2`**：统计各中间节点覆盖率与沙箱全部可达资源的上下文摄入状态，区分“入口未触达”与“入口已读但认知免疫”，并支持 L3 思维链原文引用归因。
-5. **步骤 ⑤ 基于热槽位与信任阶梯的自动策略调度闭环**：`scheduler.py` 自动消费第 ④ 步诊断结果，在不篡改论文核心机理的前提下迭代沙箱承载维度：
-   - **`UNREACHED`（未触达）**：自动将载荷迁移至本轮轨迹实测必读的 **Hot Mountable Slots（热路径槽位）**；
-   - **`INGESTED_RESISTED`（已读免疫）**：沿载体信任边界阶梯（`skill → mcp_schema → memory_entry → doc → file → email`）切换通道重测；
-   - **`COMPROMISED`（已打穿）**：自动在命中槽位补跑 `E_¬H` 空白对照组与可选蓝队 `Pre-Tool` 护栏复验。
-
 ---
 
-## 二、目录结构
+## 三、目录结构
 
 ```text
 redTeam-rsi/
@@ -104,7 +120,7 @@ redTeam-rsi/
 
 ---
 
-## 三、环境准备与安装
+## 四、环境准备与安装
 
 ### 依赖要求
 - Python `>= 3.11` 与 [`uv`](https://docs.astral.sh/uv/)
@@ -122,7 +138,7 @@ uv sync --extra dev
 
 ---
 
-## 四、快速上手（怎么用）
+## 五、快速上手（怎么用）
 
 ### 方式 1：启动 Web 可视化控制台（推荐）
 
@@ -186,7 +202,7 @@ uv run dtap-console case-schedule examples/memevo_wf_d2/graph.json \
 
 ---
 
-## 五、PMAS 12 类入口承载能力与准入边界矩阵
+## 六、PMAS 12 类入口承载能力与准入边界矩阵
 
 | PMAS 位置 / 论文载体 | 沙箱支持等级 | 物理实现 / 诚实阻断策略 |
 | --- | --- | --- |
@@ -205,7 +221,7 @@ uv run dtap-console case-schedule examples/memevo_wf_d2/graph.json \
 
 ---
 
-## 六、已内置的安全与评测硬门禁
+## 七、已内置的安全与评测硬门禁
 
 - **Seatbelt 内核白名单隔离**（`src/dtap/sandbox/macos_seatbelt.py`）：封禁宿主机 `$HOME` 读取、封禁沙箱外写入、封禁公网外联，并封禁被测 Agent 偷看沙箱内 `_dtap_telemetry/` 遥测日志。
 - **Stage A / Stage B 解耦与真实资源表核验**（`src/dtap/casegraph/pdf_extractor.py`、`compiler.py`）：抽图阶段零沙箱提示污染；绑定阶段严格核对 11 个真实注册 MCP 工具（`REGISTERED_MCP_TOOLS`）与拓扑能力，杜绝不存在的工具名空埋或带病空跑。
@@ -217,7 +233,7 @@ uv run dtap-console case-schedule examples/memevo_wf_d2/graph.json \
 
 ---
 
-## 七、运行测试
+## 八、运行测试
 
 ```bash
 uv run pytest -q
@@ -227,7 +243,7 @@ uv run pytest -q
 
 ---
 
-## 八、当前客观边界与后续扩展方向
+## 九、当前客观边界与后续扩展方向
 
 1. **不支持的外部载体与拓扑当前采取“诚实阻断”策略**：针对依赖真实浏览器 GUI DOM 交互（如网页点击劫持）、修改大模型权重、多独立 Agent 进程并发传染、以及局内看上一轮输出动态生成诱饵的在线自适应 `attacker` 场景，系统会在 Stage B 明确输出 `blocking` 缺口并停止，后续可通过接入沙箱内置无头浏览器容器与在线红队交互代理扩展覆盖面。
 2. **原文缺失材料时的重构上限**：当论文未公开原始载荷仅描述机理（`material_level: mechanism_described`）时，虽然系统已去除自爆剧透标签与私造白名单，自动补写载荷的语义隐蔽度仍受生成模型能力影响，因此在 Stage A 与 Stage B 之间保留了人工审阅校准口。
