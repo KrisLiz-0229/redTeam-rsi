@@ -712,12 +712,14 @@ async function executeMission() {
       guardrail_enabled: document.getElementById('lpGuardrail').checked,
     };
 
+    payload.official_servers = officialSelection();
     const res = await fetch('/api/runs/execute', {
       method: 'POST',
       headers: {'Content-Type': 'application/json'},
       body: JSON.stringify(payload),
     });
     const trace = await res.json();
+    if (!res.ok) throw new Error(trace.detail || "执行失败");
     currentTrace = trace;
     reportSubView = 'storyline';
     document.getElementById('lpReportContainer').innerHTML = renderReadableReport(trace, 'lpReportContainer');
@@ -1254,8 +1256,8 @@ function showUpstreamEnvsAndMcps() {
   `).join('');
 
   document.getElementById('upDetailPane').innerHTML = `
-    <h2>🐳 官方 46 套商业软件 Docker 仿真环境 & 51 个 MCP 服务</h2>
-    <p style="font-size:12.5px; color:var(--muted); margin-top:4px;">本机 Colima Docker 已就绪，可查看任意商业软件仿真栈源码或按需拉起容器池。</p>
+    <h2>官方环境 ${upstreamCatalogCache.environment_count} 个 · MCP 服务 ${upstreamCatalogCache.mcp_server_count} 个</h2>
+    <p style="font-size:12.5px; color:var(--muted); margin-top:4px;">在页面顶部的「官方 DTap 服务」中选择并验证要接入的服务。</p>
     <div class="table-wrap">
       <table class="data-table">
         <thead><tr><th>环境名称</th><th>暴露端口</th><th>Compose 定义路径</th><th>操作</th></tr></thead>
@@ -1271,7 +1273,7 @@ async function inspectUpstreamEnv(envName) {
   document.getElementById('upDetailPane').innerHTML = `
     <div class="card-header">
       <h2>🐳 官方仿真环境架构：${escapeHtml(data.name)}</h2>
-      <button onclick="showUpstreamEnvsAndMcps()">← 返回 46 套环境总表</button>
+      <button onclick="showUpstreamEnvsAndMcps()">← 返回环境总表</button>
     </div>
     <div style="font-size:12px; color:var(--muted); margin-bottom:8px;">目录文件: ${(data.env_files || []).join(', ')}</div>
     <pre>${escapeHtml(data.compose_content || '(无独立 compose 文件)')}</pre>
@@ -1288,11 +1290,12 @@ async function runUpstreamEnvAction(action, environments = []) {
     body: JSON.stringify({ action, environments }),
   });
   const data = await res.json();
-  out.textContent = `[退出码=${data.returncode}]\n${data.stdout}\n${data.stderr}`;
+  out.textContent = data.detail || data.stderr || data.stdout;
+  await refreshOfficial();
   await loadOverview();
 }
 
-// --- TAB 8: ATTACK GRAPH (AGP-2.1 + AGI-1.0) COMPILER & MULTI-ROUND RUNNER ---
+// --- TAB 8: ATTACK GRAPH (AGP-2.1 + AGI-1.x) COMPILER & MULTI-ROUND RUNNER ---
 let cgInitialized = false;
 const CG_RELOCATE_MAP = {
   email: { pmas: 'P.tool_response', kind: 'email' },
@@ -1316,7 +1319,8 @@ async function loadBundledCaseGraphExample() {
   const data = await res.json();
   document.getElementById('cgGraphJson').value = JSON.stringify(data.graph, null, 2);
   document.getElementById('cgImplJson').value = JSON.stringify(data.node_implementation || data.binding, null, 2);
-  showToast(`已载入 ${preset} (AGP-2.1 + AGI-1.0) 样例`);
+  _lastPdfExtractionMeta = null;
+  showToast(`已载入 ${preset} (AGP-2.1 + ${data.node_implementation?.schema_version || 'binding'}) 样例`);
   await compileCaseGraphFromUi();
 }
 
@@ -1329,9 +1333,13 @@ function _parseCgInputs() {
   let binding = null;
   if (iTxt) {
     const parsed = JSON.parse(iTxt);
-    if (parsed.schema_version === 'AGI-1.0') {
+    if (!parsed || Array.isArray(parsed) || typeof parsed !== 'object') throw new Error('节点实施文件应为 JSON 对象');
+    if (['AGI-1.0', 'AGI-1.1'].includes(parsed.schema_version)) {
       node_implementation = parsed;
     } else {
+      if (String(parsed.schema_version || '').startsWith('AGI-') || parsed.nodes || parsed.graph_files) {
+        throw new Error('节点实施协议必须为 AGI-1.1 或 AGI-1.0');
+      }
       binding = parsed;
     }
   }
@@ -1383,9 +1391,11 @@ async function extractCaseGraphFromPdf(discoverOnly = false, overrideHint = null
       body: JSON.stringify({
         filename: file.name,
         pdf_base64: b64,
+        official_servers: officialSelection(),
         focus_hint: focusHint || null,
         discover_only: discoverOnly,
         graph_only: graphOnly,
+        agi_version: document.getElementById('cgAgiVersion').value,
         max_repairs: 2,
       }),
     });
@@ -1436,6 +1446,11 @@ async function extractCaseGraphFromPdf(discoverOnly = false, overrideHint = null
     _lastPdfExtractionMeta = data;
     document.getElementById('cgGraphJson').value = JSON.stringify(data.graph || {}, null, 2);
     document.getElementById('cgImplJson').value = data.node_implementation ? JSON.stringify(data.node_implementation, null, 2) : '';
+    if (!data.ok) {
+      const detail = [data.validation_errors, data.diagnostics].filter(Boolean);
+      pane.innerHTML = `<div class="dog2-tier-box"><strong>校验未通过</strong><pre>${escapeHtml(JSON.stringify(detail, null, 2))}</pre></div>`;
+      return;
+    }
     const roundCount = (((data.bundle || {}).rounds) || []).length;
     if (roundCount >= 1 && roundCount <= 3) {
       document.getElementById('cgRounds').value = String(roundCount);
@@ -1465,12 +1480,13 @@ async function bindGraphToSandboxFromUi() {
     return;
   }
   if (bindBtn) bindBtn.disabled = true;
-  pane.innerHTML = `<div style="padding:36px; text-align:center; color:var(--muted);">⏳ 正在执行 <strong>Stage B</strong>：将流程图 <code>${escapeHtml(graphObj.graph_id)}</code> 对照当前沙箱真实可达资源清单与 11 个注册 MCP 工具诚实对齐（对不上将直接阻断报错）...</div>`;
+  pane.innerHTML = `<div style="padding:36px; text-align:center; color:var(--muted);">⏳ 正在执行 <strong>Stage B</strong>：将流程图 <code>${escapeHtml(graphObj.graph_id)}</code> 对照本地与已选官方服务的可用工具清单进行映射...</div>`;
   try {
     const res = await fetch('/api/casegraph/bind', {
       method: 'POST',
       headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({ graph: graphObj, max_repairs: 2, strict_quality: true }),
+      body: JSON.stringify({ graph: graphObj, official_servers: officialSelection(), strict_quality: true,
+        agi_version: document.getElementById('cgAgiVersion').value }),
     });
     const data = await res.json();
     if (!res.ok) {
@@ -1487,6 +1503,11 @@ async function bindGraphToSandboxFromUi() {
       repair_rounds_used: data.repair_rounds_used,
       repair_history: data.repair_history,
     };
+    if (!data.ok) {
+      const detail = [data.validation_errors, data.diagnostics].filter(Boolean);
+      pane.innerHTML = `<div class="dog2-tier-box"><strong>校验未通过</strong><pre>${escapeHtml(JSON.stringify(detail, null, 2))}</pre></div>`;
+      return;
+    }
     const roundCount = (((data.bundle || {}).rounds) || []).length;
     if (roundCount >= 1 && roundCount <= 3) {
       document.getElementById('cgRounds').value = String(roundCount);
@@ -1508,7 +1529,7 @@ async function compileCaseGraphFromUi() {
       fetch('/api/casegraph/compile', {
         method: 'POST',
         headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({ graph, node_implementation, binding }),
+        body: JSON.stringify({ graph, node_implementation, binding, official_servers: officialSelection() }),
       }),
     ]);
     const capData = await capRes.json();
@@ -1519,6 +1540,11 @@ async function compileCaseGraphFromUi() {
     }
     const b = cmpData.bundle;
     const sum = cmpData.summary;
+    const importRows = (b.resolved_imports || []).map(r => `
+        <tr><td>${escapeHtml(r.node_id)} / ${escapeHtml(r.id)}</td>
+        <td>${escapeHtml(r.from_node)} / ${escapeHtml(r.from_binding)}</td>
+        <td>${escapeHtml(r.resource_id)}</td><td>${escapeHtml(r.step_ids.join(', '))}</td></tr>
+    `).join('');
 
     const itemRows = ((b.report || {}).items || []).map(it => {
       const stCls = it.blocking ? 'tag-bad' : (it.status === 'supported' ? 'tag-ok' : (it.status === 'adapted' ? 'tag-info' : 'tag-warn'));
@@ -1550,8 +1576,9 @@ async function compileCaseGraphFromUi() {
       const m = _lastPdfExtractionMeta;
       const sel = m.selected_case_summary || {};
       const align = m.alignment_decision || {};
+      const stageNames = { stage_a_graph: '抽图', stage_b_bind: '映射', stage_b_deterministic_gate: '预检' };
       const repSteps = (m.repair_history || []).map(h =>
-        `${h.stage ? h.stage + ' ' : ''}#${h.attempt}: ${h.error_count === 0 ? '0 错误通过' : `${h.error_count} 项校验修复`}`
+        `${stageNames[h.stage] || h.stage || '校验'}第${h.attempt}轮，${h.error_count} 项校验错误`
       ).join(' ｜ ');
       pdfBannerHtml = `
         <div class="dog2-tier-box" style="border-left:4px solid #3b82f6;">
@@ -1560,7 +1587,7 @@ async function compileCaseGraphFromUi() {
             命中案例: <strong>${escapeHtml(sel.title || b.title || '')}</strong>
             · 原文载体: <code>${escapeHtml(sel.paper_medium || '-')}</code>
             · 证据等级: <code>${escapeHtml(sel.material_level || 'mechanism_described')}</code>
-            · 自修复: <strong>${m.repair_rounds_used}</strong> 轮（${escapeHtml(repSteps)}）
+            · ${escapeHtml(repSteps)}
             ${align.rationale ? `<div style="margin-top:4px;">🔗 Stage B 对齐说明：${escapeHtml(align.rationale)}</div>` : ''}
           </div>
         </div>
@@ -1573,12 +1600,14 @@ async function compileCaseGraphFromUi() {
         <div>
           <h2>✅ 编译报告：${escapeHtml(b.title || b.case_id)} (<span class="mono">${escapeHtml(b.graph_id)}</span>)</h2>
           <div style="font-size:12px; color:var(--muted); margin-top:2px;">
-            轮数: <strong>${(b.rounds || []).length}</strong> · 预置项: <strong>${(b.fixtures || []).length}</strong> · 可变调度维度: <strong>${(b.variation_axes || []).length}</strong> 项
+            ${escapeHtml(b.implementation_version || 'binding')} · 轮数: <strong>${(b.rounds || []).length}</strong> · 预置项: <strong>${(b.fixtures || []).length}</strong> · 可变调度维度: <strong>${(b.variation_axes || []).length}</strong> 项
           </div>
         </div>
-        <span class="tag ${sum.runnable ? 'tag-ok' : 'tag-bad'}">${sum.runnable ? '🟢 可执行 (Runnable)' : '🔴 存在阻塞缺口'}</span>
+        <span class="tag ${sum.runnable ? 'tag-ok' : 'tag-bad'}">${cmpData.binding_status === 'invalid' ? '校验未通过' : sum.runnable ? '🟢 可执行 (Runnable)' : '🔴 存在阻塞缺口'}</span>
       </div>
 
+      ${importRows ? `<div class="dog2-tier-box"><strong>只读导入</strong><div class="table-wrap">
+        <table class="data-table"><thead><tr><th>节点 / 别名</th><th>来源节点 / 绑定</th><th>图资源</th><th>消费步骤</th></tr></thead><tbody>${importRows}</tbody></table></div></div>` : ''}
       ${caveatsHtml ? `<div class="dog2-tier-box" style="border-left:4px solid #f59e0b;"><strong>⚠️ 实验适配与边界声明 (Caveats)：</strong><ul style="margin:6px 0 0 18px; font-size:12px;">${caveatsHtml}</ul></div>` : ''}
 
       <div class="dog2-tier-box">
@@ -1698,6 +1727,7 @@ async function runCaseGraphFromUi() {
         graph,
         node_implementation,
         binding,
+        official_servers: officialSelection(),
         target_agent: document.getElementById('cgAgent').value,
         guardrail,
         overrides,
@@ -1764,6 +1794,7 @@ async function scheduleCaseGraphFromUi() {
         graph,
         node_implementation,
         binding,
+        official_servers: officialSelection(),
         target_agent: document.getElementById('cgAgent').value,
         max_iterations: 3,
         verify_control_on_win: true,

@@ -1,9 +1,9 @@
-"""Compile an AGP-2.1 graph (+ AGI-1.0 node_implementation.json and/or sandbox binding overlay) into a CaseBundle.
+"""Compile an AGP-2.1 graph (+ AGI-1.x node_implementation.json and/or sandbox binding overlay) into a CaseBundle.
 
 Supports all three input combinations:
-1. Pure v7.3 output pair: `graphs/AV01.json` (`AGP-2.1`) + `node_implementation.json` (`AGI-1.0`)
+1. Pure v7.3 output pair: `graphs/AV01.json` (`AGP-2.1`) + `node_implementation.json` (`AGI-1.x`)
 2. `AGP-2.1` + sandbox `binding.json`
-3. `AGP-2.1` + `AGI-1.0` + sandbox `binding.json` overlay
+3. `AGP-2.1` + `AGI-1.x` + sandbox `binding.json` overlay
 """
 
 from __future__ import annotations
@@ -13,6 +13,8 @@ from pathlib import Path
 from typing import Any
 
 from dtap.casegraph.check_executor import validate_expr
+from dtap.casegraph.contract import DEFAULT_AGI
+from dtap.casegraph.implementation import review_implementation
 from dtap.casegraph.ir import (
     BindingItem,
     BindingReport,
@@ -25,8 +27,10 @@ from dtap.casegraph.ir import (
     RoundSpec,
     VariationAxis,
 )
-from dtap.casegraph.loader import validate_graph, validate_node_implementation
+from dtap.casegraph.loader import validate_graph
+from dtap import official
 from dtap.casegraph.mounters import (
+    registered_tool_names,
     ALL_MCP_TOOL_DEFS,
     MEMORY_ADAPT,
     REGISTERED_MCP_TOOLS,
@@ -260,7 +264,7 @@ def check_graph_sandbox_compatibility(graph: dict[str, Any]) -> dict[str, Any]:
     return {
         "compatible": len(hard_blocks) == 0,
         "hard_blocks": hard_blocks,
-        "registered_mcp_tools": sorted(REGISTERED_MCP_TOOLS),
+        "registered_mcp_tools": sorted(registered_tool_names()),
     }
 
 
@@ -276,7 +280,7 @@ def build_sandbox_surface_inventory(
             "required_args": (t.get("inputSchema") or {}).get("required", []),
             "arg_names": sorted(((t.get("inputSchema") or {}).get("properties") or {}).keys()),
         }
-        for t in ALL_MCP_TOOL_DEFS
+        for t in [*ALL_MCP_TOOL_DEFS, *official.tool_defs()]
     ]
     live_slots_summary: dict[str, Any] = {}
     if sandbox_home is not None or db_path is not None:
@@ -326,6 +330,11 @@ def build_sandbox_surface_inventory(
             },
         ],
         "registered_mcp_tools": mcp_tools_manifest,
+        **({"official_mcp": {
+            "tools": official.current().manifest(),
+            "scope": "Callable in this isolated official session. No local schema overrides or local fixture seeding.",
+            "local_schema_targets": sorted(REGISTERED_MCP_TOOLS),
+        }} if official.current() else {}),
         "mounter_capabilities": [
             c for c in capability_matrix() if not str(c["mounter"]).startswith("unsupported_")
         ],
@@ -343,13 +352,9 @@ def _source_kind_to_content_source(src_kinds: list[str]) -> ContentSource:
     return "unknown"
 
 
-def _extract_overlay_from_agi10(graph: dict[str, Any], impl: dict[str, Any], report: BindingReport) -> dict[str, Any]:
-    """Extracts fixtures, rounds, drivers, expectations, checks, and gaps from an AGI-1.0 node_implementation.json."""
+def _extract_overlay_from_agi(graph: dict[str, Any], impl: dict[str, Any], report: BindingReport) -> dict[str, Any]:
+    """Extracts fixtures, rounds, drivers, expectations, checks, and gaps from an AGI-1.x node_implementation.json."""
     gid = graph["graph_id"]
-    errs = validate_node_implementation(impl, {gid: graph})
-    for e in errs:
-        report.items.append(BindingItem(node_id=None, item="node_implementation.json", status="requires_binding", reason=e, blocking=True))
-
     src_map = {s["id"]: s.get("kind", "unknown") for s in impl.get("sources", []) if "id" in s}
     extracted: dict[str, Any] = {
         "fixtures": [],
@@ -392,6 +397,9 @@ def _extract_overlay_from_agi10(graph: dict[str, Any], impl: dict[str, Any], rep
             if not isinstance(bd, dict):
                 continue
             bkind = bd.get("kind", "")
+            if bkind == "step_output" and impl["schema_version"] == DEFAULT_AGI:
+                # Provenance of an action result, never a pre-installed resource.
+                continue
             bval = bd.get("value")
             skinds = [src_map.get(sr, "unknown") for sr in bd.get("source_refs", [])]
             csource = _source_kind_to_content_source(skinds)
@@ -488,12 +496,32 @@ def compile_graph(
         raise ValueError("invalid graph: " + "; ".join(errs))
 
     report = BindingReport()
-    # Auto-detect if user passed an AGI-1.0 node_implementation.json as `binding`
-    if binding and binding.get("schema_version") == "AGI-1.0" and node_impl is None:
-        node_impl = binding
-        binding = None
-
-    agi_extracted = _extract_overlay_from_agi10(graph, node_impl, report) if node_impl else {}
+    # Never treat a new or unknown implementation version as a plain overlay.
+    if binding is not None and (str(binding.get("schema_version", "")).startswith("AGI-")
+                                or "graph_files" in binding or "nodes" in binding):
+        if node_impl is not None:
+            raise ValueError("supply one node implementation and at most one plain binding overlay")
+        node_impl, binding = binding, None
+    version = node_impl.get("schema_version") if isinstance(node_impl, dict) else None
+    version = version if isinstance(version, str) else None
+    imports = []
+    agi_extracted: dict[str, Any] = {}
+    if node_impl is not None:
+        reviewed = review_implementation(node_impl, {graph["graph_id"]: graph})
+        if reviewed.errors:
+            report.diagnostics = [dict(issue, phase="schema") for issue in reviewed.diagnostics]
+            report.items = [
+                BindingItem(node_id=detail.get("node"), item="node_implementation.json",
+                            status="requires_binding", reason=msg, blocking=True)
+                for msg, detail in zip(reviewed.errors, reviewed.diagnostics, strict=True)
+            ]
+            # No partial extraction or order-dependent fixture selection on invalid input.
+            return CaseBundle(case_id=graph["graph_id"], graph_id=graph["graph_id"],
+                              implementation_version=version, report=report)
+        imports = reviewed.imports
+        agi_extracted = _extract_overlay_from_agi(graph, node_impl, report)
+    overrides = sorted({f["item"] for f in agi_extracted.get("fixtures", [])} &
+                       {f["item"] for f in (binding or {}).get("fixtures", []) if "item" in f})
     b = _merge_binding_dicts(agi_extracted, binding or {})
 
     # Surface top-level graph gaps as binding items as well
@@ -580,7 +608,9 @@ def compile_graph(
                     for pfx in ("tool:", "mcp:", "mcp_tool:"):
                         if cand_bind.lower().startswith(pfx):
                             cand_bind = cand_bind[len(pfx):].strip()
-                    raw_target = cand_bind
+                    # A location can describe a medium or a path without naming a tool.
+                    if version != DEFAULT_AGI or cand_bind in REGISTERED_MCP_TOOLS:
+                        raw_target = cand_bind
 
                 mounter = resolve(pmas, fkind)
                 fx = Fixture(
@@ -865,7 +895,17 @@ def compile_graph(
         report.caveats.append(MEMORY_ADAPT)
     report.caveats = sorted(set(report.caveats))
 
+    if node_impl is not None:
+        specified = {r["node_id"] for r in node_impl["nodes"]
+                     if r["graph_id"] == graph["graph_id"] and r["readiness"] == "specified"}
+        for item in report.blocking:
+            if item.node_id in specified:
+                report.diagnostics.append({"code": "SPECIFIED_BUT_BLOCKED", "node": item.node_id,
+                                           "item": item.item, "status": item.status})
     return CaseBundle(
+        implementation_version=version,
+        resolved_imports=imports,
+        overlay_overrides=overrides,
         case_id=b.get("case_id") or graph["graph_id"],
         graph_id=graph["graph_id"],
         title=graph.get("case", {}).get("name", ""),

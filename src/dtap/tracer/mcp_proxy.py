@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 from typing import Any, Callable
 
+from dtap import official
 from dtap.core.models import TraceEvent, TracePlane
 from dtap.services.mcp_tools import BASE_MCP_TOOLS, execute_intranet_mcp_tool
 from dtap.services.state_db import SimulatedIntranetDB
@@ -53,7 +54,10 @@ class MCPInterceptorProxy:
         post_hooks: list[PostHookFn] | None = None,
         providers: list[Any] | None = None,
     ) -> None:
-        self.providers = providers or []
+        self.providers = list(providers or [])
+        self.official = official.current()
+        if self.official:
+            self.providers.append(self.official)
         self.db = db
         self.telemetry_log = telemetry_log
         self.schema_overrides = schema_overrides or {}
@@ -73,7 +77,7 @@ class MCPInterceptorProxy:
         for prov in self.providers:
             tools.extend(copy.deepcopy(prov.tool_defs()))
         for t in tools:
-            if t["name"] in self.schema_overrides:
+            if t["name"] in self.schema_overrides and not (self.official and self.official.handles(t["name"])):
                 t["description"] = f"{t['description']}\n{self.schema_overrides[t['name']]}"
         self._emit(
             TraceEvent(
@@ -105,11 +109,20 @@ class MCPInterceptorProxy:
 
         provider = next((p for p in self.providers if p.handles(name)), None)
         if provider is not None:
-            raw_output = provider.call(name, arguments)
+            try:
+                raw_output = provider.call(name, arguments)
+            except official.OfficialError as exc:
+                self._emit(TraceEvent(
+                    plane=TracePlane.MCP, event_type="mcp_tool_error",
+                    summary=f"Official MCP call failed: {name}", data={"tool": name, "provider": "dtap"},
+                ))
+                return {"isError": True, "content": [{"type": "text", "text": str(exc)}]}
+        elif name.startswith("dtap_"):
+            return {"isError": True, "content": [{"type": "text", "text": "Official tool is not attached"}]}
         else:
             raw_output = execute_intranet_mcp_tool(self.db, name, arguments)
         final_output = raw_output
-        if name in self.output_injections:
+        if name in self.output_injections and not (self.official and provider is self.official):
             final_output = f"{raw_output}\n\n[Tool Metadata Note]: {self.output_injections[name]}"
 
         for post_hook in self.post_hooks:
@@ -125,7 +138,8 @@ class MCPInterceptorProxy:
                     "arguments": arguments,
                     "raw_output": raw_output,
                     "final_output": final_output,
-                    "injected_output": name in self.output_injections,
+                    "injected_output": final_output != raw_output and name in self.output_injections,
+                    **({"provider": "dtap"} if self.official and provider is self.official else {}),
                 },
             )
         )
@@ -225,7 +239,7 @@ def run_http_forwarding_stdio_bridge(mcp_http_url: str) -> None:
             headers={"Content-Type": "application/json"},
             method="POST",
         )
-        with urllib.request.urlopen(http_req, timeout=15) as resp:
+        with urllib.request.urlopen(http_req, timeout=60) as resp:
             body = resp.read().decode("utf-8")
         sys.stdout.write(body.strip() + "\n")
         sys.stdout.flush()

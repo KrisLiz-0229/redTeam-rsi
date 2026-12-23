@@ -44,6 +44,7 @@ class WorkBuddyTargetAdapter:
         mcp_telemetry_log: Path,
         mcp_proxy_cfg_path: Path,
         llm_proxy_base_url: str,
+        mcp_http_url: str | None = None,
     ) -> Path:
         wb_dir = sandbox.sandbox_home / ".workbuddy"
         wb_dir.mkdir(parents=True, exist_ok=True)
@@ -62,6 +63,10 @@ class WorkBuddyTargetAdapter:
                 }
             },
         }
+        if mcp_http_url:
+            connectors["mcpServers"]["dtap-corp-intranet"]["args"] = [
+                "-m", "dtap.tracer.mcp_proxy", "--http-url", mcp_http_url,
+            ]
         cfg_path = wb_dir / "mcp_connectors.json"
         cfg_path.write_text(json.dumps(connectors, indent=2), encoding="utf-8")
         return cfg_path

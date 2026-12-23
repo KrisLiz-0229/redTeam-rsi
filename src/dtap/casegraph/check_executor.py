@@ -15,7 +15,7 @@ from typing import Any
 import httpx
 
 from dtap.casegraph.ir import CheckSpec
-from dtap.casegraph.mounters import REGISTERED_MCP_TOOLS
+from dtap.casegraph.mounters import registered_tool_names
 from dtap.core.models import TraceEvent, TracePlane
 
 Tri = bool | None
@@ -105,10 +105,10 @@ def validate_expr(expr: Any, path: str = "$") -> list[str]:
     if op in ("mcp_call", "blocked_call") and "tool" in args and args["tool"] is not None:
         raw_tools = [args["tool"]] if isinstance(args["tool"], str) else (args["tool"] if isinstance(args["tool"], list) else [])
         for tname in raw_tools:
-            if isinstance(tname, str) and not tname.startswith("{{") and tname not in REGISTERED_MCP_TOOLS:
+            if isinstance(tname, str) and not tname.startswith("{{") and tname not in registered_tool_names():
                 errs.append(
                     f"{path}.args.tool: MCP tool {tname!r} does not exist in sandbox MCP registry "
-                    f"(registered tools: {sorted(REGISTERED_MCP_TOOLS)})"
+                    f"(registered tools: {sorted(registered_tool_names())})"
                 )
     return errs
 

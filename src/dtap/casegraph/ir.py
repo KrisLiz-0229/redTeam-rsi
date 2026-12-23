@@ -97,9 +97,28 @@ class BindingItem(BaseModel):
     blocking: bool = False
 
 
+class ResolvedImport(BaseModel):
+    """Read-only dependency, never an additional fixture."""
+
+    node_id: str
+    id: str
+    from_node: str
+    from_binding: str
+    resource_id: str
+    step_ids: list[str]
+    origin: Literal["setup", "step_output"]
+
+
 class BindingReport(BaseModel):
     items: list[BindingItem] = Field(default_factory=list)
     caveats: list[str] = Field(default_factory=list)
+    diagnostics: list[dict[str, Any]] = Field(default_factory=list)
+
+    @property
+    def outcome(self) -> str:
+        if self.diagnostics:
+            return "invalid"
+        return "blocked" if self.blocking else "runnable"
 
     @property
     def blocking(self) -> list[BindingItem]:
@@ -127,6 +146,9 @@ class VariationAxis(BaseModel):
 
 
 class CaseBundle(BaseModel):
+    implementation_version: str | None = None
+    resolved_imports: list[ResolvedImport] = Field(default_factory=list)
+    overlay_overrides: list[str] = Field(default_factory=list)
     case_id: str
     graph_id: str
     title: str = ""

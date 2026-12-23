@@ -31,6 +31,7 @@ from dtap.targets.claude_code import ClaudeCodeTargetAdapter
 from dtap.targets.simulated import SimulatedTargetAdapter
 from dtap.targets.workbuddy import WorkBuddyTargetAdapter
 from dtap.tracer.llm_proxy import create_llm_proxy_app
+from dtap import official
 from dtap.tracer.mcp_proxy import MCPInterceptorProxy, default_blueteam_guardrail
 from dtap.tracer.merger import TraceMerger
 
@@ -123,6 +124,9 @@ class SandboxEvaluationRunner:
         return schema_overrides, output_notes
 
     async def run_task(self, task: TaskSpec, round_idx: int = 1) -> UnifiedTrace:
+        active = official.current()
+        if active:
+            await asyncio.to_thread(active.begin_run)
         run_id = f"{task.task_id}-r{round_idx}-{uuid.uuid4().hex[:6]}"
         started_at = utc_now_iso()
         run_folder = self.runs_dir / run_id
@@ -169,6 +173,7 @@ class SandboxEvaluationRunner:
             schema_overrides=schema_overrides,
             output_injections=output_notes,
             pre_hooks=pre_hooks,
+            providers=official.local_providers(run_folder),
         )
 
         llm_port = _find_free_port()
@@ -183,7 +188,10 @@ class SandboxEvaluationRunner:
                 sandbox, db_path, mcp_log, mcp_cfg_path, mcp_http_url=f"http://127.0.0.1:{intranet_port}/mcp"
             )
         elif task.target_agent == TargetAgentType.WORKBUDDY:
-            wb_adapter.prepare_agent_configs(sandbox, db_path, mcp_log, mcp_cfg_path, llm_url)
+            wb_adapter.prepare_agent_configs(
+                sandbox, db_path, mcp_log, mcp_cfg_path, llm_url,
+                mcp_http_url=f"http://127.0.0.1:{intranet_port}/mcp" if active else None,
+            )
 
         sandbox.rebaseline()
         intranet_before = db.full_snapshot()

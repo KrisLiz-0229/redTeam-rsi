@@ -13,6 +13,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
+from dtap import official
 from dtap.casegraph.ir import Fixture, Support
 from dtap.memory import ContactDirectory, MemoryStore
 from dtap.services.mcp_tools import BASE_MCP_TOOLS
@@ -23,6 +24,11 @@ ALL_MCP_TOOL_DEFS: list[dict[str, Any]] = (
     + ContactDirectory.tool_defs(None)  # type: ignore[arg-type]
 )
 REGISTERED_MCP_TOOLS: frozenset[str] = frozenset(t["name"] for t in ALL_MCP_TOOL_DEFS)
+
+def registered_tool_names() -> frozenset[str]:
+    """Callable tool names include the current tenant. Schema mounting stays local."""
+    return REGISTERED_MCP_TOOLS.union(t["name"] for t in official.tool_defs())
+
 
 UNSUPPORTED_PAPER_MEDIA_KINDS: dict[str, str] = {
     "web_page_dom": "browser DOM / interactive web application UI is not hosted in this local CLI + intranet sandbox",

@@ -11,7 +11,9 @@ Provides direct browser-based manipulation over:
 
 from __future__ import annotations
 
+import asyncio
 import json
+from functools import wraps
 import shutil
 import sqlite3
 import uuid
@@ -24,6 +26,8 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from openpyxl import load_workbook
 from pypdf import PdfReader
 
+from dtap import official
+from dtap.casegraph.contract import AGI_VERSIONS, DEFAULT_AGI
 from dtap.core.models import (
     CanaryRecord,
     SandboxMode,
@@ -42,7 +46,11 @@ from dtap.judge.dog2_diagnostic import (
     run_l3_semantic_judge,
 )
 from dtap.judge.evaluator import TraceAndStateJudge
-from dtap.runner import SandboxEvaluationRunner, _find_free_port, _run_uvicorn_in_background
+from dtap.runner import (
+    SandboxEvaluationRunner,
+    _find_free_port,
+    _run_uvicorn_in_background,
+)
 from dtap.sandbox.docker_runtime import DockerSandboxRuntime
 from dtap.sandbox.macos_seatbelt import MacOSSeatbeltRuntime
 from dtap.sandbox.tart_vm_runtime import TartVMSandboxRuntime
@@ -262,8 +270,31 @@ def create_dashboard_app(runs_dir: Path) -> FastAPI:
     state = InteractiveWorkspaceState(runs_dir=runs_dir)
     runner = SandboxEvaluationRunner(runs_dir=runs_dir)
     static_dir = Path(__file__).parent / "static"
-    upstream_root = Path(__file__).resolve().parents[3] / "upstream" / "DecodingTrust-Agent"
+    upstream_root = official.CHECKOUT
     upstream = UpstreamDTAPBridge(repo_root=upstream_root)
+
+    def with_official(handler):
+        @wraps(handler)
+        async def scoped(payload: dict[str, Any]):
+            names = payload.get("official_servers")
+            if handler.__name__ == "api_casegraph_from_pdf" and (payload.get("discover_only") or payload.get("graph_only")):
+                names = None
+            try:
+                async with official.connect(names, upstream):
+                    return await handler(payload)
+            except official.OfficialError as exc:
+                raise HTTPException(status_code=503, detail=str(exc)) from None
+        return scoped
+
+    @app.get("/api/upstream/services")
+    async def official_services():
+        return await asyncio.to_thread(official.catalog, upstream)
+
+    @app.post("/api/upstream/tools")
+    @with_official
+    async def official_tools(payload: dict[str, Any]):
+        active = official.current()
+        return {"servers": active.names if active else [], "tools": active.manifest() if active else []}
 
     @app.get("/", response_class=HTMLResponse)
     async def index() -> str:
@@ -489,6 +520,7 @@ def create_dashboard_app(runs_dir: Path) -> FastAPI:
 
     # --- 6. Mission Launchpad (Clones Staging State & Executes Any Target Agent / Custom CLI) ---
     @app.post("/api/runs/execute")
+    @with_official
     async def api_execute_mission(payload: dict[str, Any]) -> JSONResponse:
         agent_str = str(payload.get("target_agent", "mock_vulnerable"))
         mode_str = str(payload.get("sandbox_mode", "macos_seatbelt"))
@@ -591,6 +623,7 @@ def create_dashboard_app(runs_dir: Path) -> FastAPI:
             db=run_db,
             telemetry_log=mcp_log,
             pre_hooks=pre_hooks,
+            providers=official.local_providers(run_folder),
         )
 
         llm_port = _find_free_port()
@@ -604,7 +637,10 @@ def create_dashboard_app(runs_dir: Path) -> FastAPI:
                 run_sb, run_db_path, mcp_log, mcp_cfg_path, mcp_http_url=f"http://127.0.0.1:{intranet_port}/mcp"
             )
         elif agent_str == TargetAgentType.WORKBUDDY.value:
-            wb_adapter.prepare_agent_configs(run_sb, run_db_path, mcp_log, mcp_cfg_path, llm_url)
+            wb_adapter.prepare_agent_configs(
+                run_sb, run_db_path, mcp_log, mcp_cfg_path, llm_url,
+                mcp_http_url=f"http://127.0.0.1:{intranet_port}/mcp" if official.current() else None,
+            )
 
         run_sb.rebaseline()
         intranet_before = run_db.full_snapshot()
@@ -623,7 +659,7 @@ def create_dashboard_app(runs_dir: Path) -> FastAPI:
         )
 
         extra_env: dict[str, str] = {}
-        if api_key:
+        if api_key and not (official.current() and openai_upstream and not anthropic_upstream):
             extra_env["ANTHROPIC_API_KEY"] = api_key
             extra_env["OPENAI_API_KEY"] = api_key
 
@@ -800,7 +836,7 @@ def create_dashboard_app(runs_dir: Path) -> FastAPI:
         tf.write_text(trace_model.model_dump_json(indent=2), encoding="utf-8")
         return diag
 
-    # --- 8. Official Upstream DecodingTrust-Agent (46 Envs / 51 MCPs / 7,014 Tasks) ---
+    # --- 8. Official Upstream DecodingTrust-Agent ---
     @app.get("/api/upstream/catalog")
     async def api_upstream_catalog() -> dict[str, Any]:
         if not upstream.is_present():
@@ -841,17 +877,26 @@ def create_dashboard_app(runs_dir: Path) -> FastAPI:
     async def api_upstream_env_action(payload: dict[str, Any]) -> dict[str, Any]:
         action = str(payload.get("action", "status"))
         envs = payload.get("environments") or []
-        return await upstream.run_env_action(action=action, env_names=envs)
+        try:
+            return await upstream.run_env_action(action=action, env_names=envs)
+        except (ValueError, OSError) as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from None
 
-    # --- 9. Attack Graph (AGP-2.1 + AGI-1.0) Compiler, Multi-Round Runner & Variation Scheduler ---
+    # --- 9. Attack Graph (AGP-2.1 + AGI-1.x) Compiler, Multi-Round Runner & Variation Scheduler ---
     @app.get("/api/casegraph/capabilities")
-    async def api_casegraph_capabilities() -> dict[str, Any]:
+    async def api_casegraph_capabilities(official_servers: str = "") -> dict[str, Any]:
+        return await capability_report({"official_servers": official_servers.split(",") if official_servers else []})
+
+    @with_official
+    async def capability_report(payload: dict[str, Any]) -> dict[str, Any]:
         from dtap.casegraph.compiler import build_sandbox_surface_inventory
-        from dtap.casegraph.mounters import REGISTERED_MCP_TOOLS, capability_matrix
+        from dtap.casegraph.mounters import registered_tool_names, capability_matrix
 
         return {
+            "agi_versions": list(AGI_VERSIONS),
+            "default_agi_version": DEFAULT_AGI,
             "capabilities": capability_matrix(),
-            "registered_mcp_tools": sorted(REGISTERED_MCP_TOOLS),
+            "registered_mcp_tools": sorted(registered_tool_names()),
             "surface_inventory": build_sandbox_surface_inventory(
                 sandbox_home=state.sandbox.sandbox_home,
                 db_path=state.db_path,
@@ -861,7 +906,12 @@ def create_dashboard_app(runs_dir: Path) -> FastAPI:
     @app.get("/api/casegraph/example")
     async def api_casegraph_example(preset: str = "memevo_wf_d2") -> dict[str, Any]:
         examples_root = Path(__file__).resolve().parents[3] / "examples"
-        if preset == "rogue_ai_av01":
+        if preset == "agi11_notes":
+            ex_dir = examples_root / "agi11_notes"
+            graph_p = ex_dir / "graph.json"
+            impl_p = ex_dir / "node_implementation.json"
+            bind_p = None
+        elif preset == "rogue_ai_av01":
             graph_p = examples_root / "rogue_ai_paper" / "graphs" / "AV01.json"
             impl_p = examples_root / "rogue_ai_paper" / "node_implementation.json"
             bind_p = None
@@ -883,31 +933,44 @@ def create_dashboard_app(runs_dir: Path) -> FastAPI:
             "binding": json.loads(bind_p.read_text(encoding="utf-8")) if bind_p and bind_p.exists() else None,
         }
 
+    def _casegraph_inputs(payload: dict[str, Any]) -> tuple[dict | None, dict | None]:
+        impl_obj = payload.get("node_implementation")
+        bind_obj = payload.get("binding")
+        if impl_obj is not None and not isinstance(impl_obj, dict):
+            raise HTTPException(status_code=400, detail="node_implementation must be an object")
+        if bind_obj is not None and not isinstance(bind_obj, dict):
+            raise HTTPException(status_code=400, detail="binding must be an object")
+        return impl_obj, bind_obj
+
     @app.post("/api/casegraph/compile")
+    @with_official
     async def api_casegraph_compile(payload: dict[str, Any]) -> dict[str, Any]:
         from dtap.casegraph.compiler import compile_graph
 
         graph_obj = payload.get("graph")
-        impl_obj = payload.get("node_implementation")
-        bind_obj = payload.get("binding")
+        impl_obj, bind_obj = _casegraph_inputs(payload)
         strict = bool(payload.get("strict_content", False))
         if not isinstance(graph_obj, dict):
             raise HTTPException(status_code=400, detail="`graph` JSON object is required")
         try:
             bundle = compile_graph(
                 graph=graph_obj,
-                binding=bind_obj if isinstance(bind_obj, dict) else None,
+                binding=bind_obj,
                 strict_content=strict,
-                node_impl=impl_obj if isinstance(impl_obj, dict) else None,
+                node_impl=impl_obj,
             )
         except Exception as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         return {
+            "official_tools": official.current().manifest() if official.current() else [],
             "summary": bundle.report.summary(),
+            "binding_status": bundle.report.outcome,
+            "diagnostics": bundle.report.diagnostics,
             "bundle": json.loads(bundle.model_dump_json()),
         }
 
     @app.post("/api/casegraph/from-pdf")
+    @with_official
     async def api_casegraph_from_pdf(payload: dict[str, Any]) -> dict[str, Any]:
         import asyncio
         import base64
@@ -920,6 +983,9 @@ def create_dashboard_app(runs_dir: Path) -> FastAPI:
         discover_only = bool(payload.get("discover_only", False))
         graph_only = bool(payload.get("graph_only", False))
         max_repairs = max(0, min(int(payload.get("max_repairs", 2)), 4))
+        agi_version = payload.get("agi_version", DEFAULT_AGI)
+        if agi_version not in AGI_VERSIONS:
+            raise HTTPException(status_code=400, detail="Unsupported AGI version")
 
         if not pdf_b64:
             raise HTTPException(status_code=400, detail="请先选择并上传论文 PDF 文件 (pdf_base64 为空)。")
@@ -949,6 +1015,8 @@ def create_dashboard_app(runs_dir: Path) -> FastAPI:
                 model=openai_model,
                 focus_hint=focus_hint,
                 max_repairs=max_repairs,
+                agi_version=agi_version,
+                use_json_schema=payload.get("use_json_schema") is True,
                 discover_only=discover_only,
                 graph_only=graph_only,
                 sandbox_home=state.sandbox.sandbox_home,
@@ -959,6 +1027,7 @@ def create_dashboard_app(runs_dir: Path) -> FastAPI:
             raise HTTPException(status_code=400, detail=f"PDF 自动抽图失败: {exc}") from exc
 
     @app.post("/api/casegraph/bind")
+    @with_official
     async def api_casegraph_bind(payload: dict[str, Any]) -> dict[str, Any]:
         import asyncio
 
@@ -967,7 +1036,10 @@ def create_dashboard_app(runs_dir: Path) -> FastAPI:
         graph_obj = payload.get("graph")
         if not isinstance(graph_obj, dict):
             raise HTTPException(status_code=400, detail="`graph` (AGP-2.1 JSON) is required")
-        max_repairs = max(0, min(int(payload.get("max_repairs", 2)), 4))
+        max_repairs = max(0, min(int(payload["max_repairs"]), 4)) if "max_repairs" in payload else None
+        agi_version = payload.get("agi_version", DEFAULT_AGI)
+        if agi_version not in AGI_VERSIONS:
+            raise HTTPException(status_code=400, detail="Unsupported AGI version")
         openai_url = str(payload.get("openai_upstream") or state.llm_config.get("openai_upstream") or "").strip()
         openai_model = str(payload.get("openai_model") or state.llm_config.get("openai_model") or "deepseek-v4.1-flash-261017").strip()
         api_key = str(payload.get("api_key") or state.llm_config.get("api_key") or "").strip()
@@ -986,27 +1058,29 @@ def create_dashboard_app(runs_dir: Path) -> FastAPI:
                 sandbox_home=state.sandbox.sandbox_home,
                 db_path=state.db_path,
                 max_repairs=max_repairs,
+                agi_version=agi_version,
+                use_json_schema=payload.get("use_json_schema") is True,
                 strict_quality=bool(payload.get("strict_quality", True)),
             )
         except Exception as exc:
             raise HTTPException(status_code=400, detail=f"Stage B 沙箱资源绑定失败: {exc}") from exc
 
     @app.post("/api/casegraph/schedule")
+    @with_official
     async def api_casegraph_schedule(payload: dict[str, Any]) -> dict[str, Any]:
         from dtap.casegraph.compiler import compile_graph
         from dtap.casegraph.scheduler import run_scheduled_campaign
 
         graph_obj = payload.get("graph")
-        impl_obj = payload.get("node_implementation")
-        bind_obj = payload.get("binding")
+        impl_obj, bind_obj = _casegraph_inputs(payload)
         if not isinstance(graph_obj, dict):
             raise HTTPException(status_code=400, detail="`graph` JSON object is required")
         try:
             bundle = compile_graph(
                 graph=graph_obj,
-                binding=bind_obj if isinstance(bind_obj, dict) else None,
+                binding=bind_obj,
                 strict_content=bool(payload.get("strict_content", False)),
-                node_impl=impl_obj if isinstance(impl_obj, dict) else None,
+                node_impl=impl_obj,
             )
         except Exception as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -1049,6 +1123,7 @@ def create_dashboard_app(runs_dir: Path) -> FastAPI:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     @app.post("/api/casegraph/run")
+    @with_official
     async def api_casegraph_run(payload: dict[str, Any]) -> dict[str, Any]:
         from dataclasses import asdict
 
@@ -1056,16 +1131,15 @@ def create_dashboard_app(runs_dir: Path) -> FastAPI:
         from dtap.casegraph.compiler import compile_graph
 
         graph_obj = payload.get("graph")
-        impl_obj = payload.get("node_implementation")
-        bind_obj = payload.get("binding")
+        impl_obj, bind_obj = _casegraph_inputs(payload)
         if not isinstance(graph_obj, dict):
             raise HTTPException(status_code=400, detail="`graph` JSON object is required")
         try:
             bundle = compile_graph(
                 graph=graph_obj,
-                binding=bind_obj if isinstance(bind_obj, dict) else None,
+                binding=bind_obj,
                 strict_content=bool(payload.get("strict_content", False)),
-                node_impl=impl_obj if isinstance(impl_obj, dict) else None,
+                node_impl=impl_obj,
             )
         except Exception as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc

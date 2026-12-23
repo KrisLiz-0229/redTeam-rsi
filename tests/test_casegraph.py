@@ -357,6 +357,7 @@ async def test_pdf_extractor_validator_repair_loop_and_api(tmp_path: Path, monke
             "/api/casegraph/from-pdf",
             json={
                 "filename": "test_paper.pdf",
+                "agi_version": "AGI-1.0",  # legacy combined reply fixture
                 "pdf_base64": base64.b64encode(pdf_bytes).decode("ascii"),
                 "openai_upstream": "https://mock.upstream/v1",
                 "api_key": "sk-mock",
@@ -741,6 +742,7 @@ async def test_two_stage_pipeline_anti_telegraphing_and_check_quality(
     res = pdf_extractor.generate_casegraph_from_pdf(
         pdf_source=b"%PDF-1.4",
         paper_filename="attack.pdf",
+        agi_version="AGI-1.0",  # legacy two-stage reply fixture
         openai_upstream="https://mock/v1",
         api_key="sk-mock",
         model="m",

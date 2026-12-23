@@ -37,6 +37,26 @@
     <button class="tab-btn" data-tab="casegraph" onclick="switchTab('casegraph')">🕸️ 8. 流程图编译与变体调度 (AGP-2.1)</button>
   </nav>
 
+  <details class="dtap-services" id="officialServices">
+    <summary><strong>官方 DTap 服务</strong><span id="officialSummary">正在读取本机目录…</span></summary>
+    <div class="dtap-box">
+      <div class="dtap-actions">
+        <input id="officialSearch" type="search" aria-label="筛选官方服务" placeholder="查找服务或环境" />
+        <button id="officialRefresh">刷新状态</button>
+        <button id="officialStart">启动所选环境</button>
+        <button id="officialConnect" class="primary">验证并接入</button>
+        <button id="officialClear">仅用本地工具</button>
+      </div>
+      <div id="officialMessage" role="status"></div>
+      <div id="officialList"></div>
+      <details id="officialToolPanel" hidden>
+        <summary id="officialCount"></summary>
+        <div id="officialTools"></div>
+      </details>
+      <div class="dtap-hint">所选服务用于任务发射、论文映射和沙箱执行。每次运行使用独立的模拟账号，结束后释放会话。仅切回本地不会关闭容器。</div>
+    </div>
+  </details>
+
   <!-- TAB 1: LAUNCHPAD & READABLE AUDIT REPORT -->
   <section id="tab-launchpad" class="tab-panel active">
     <div class="grid-sidebar">
@@ -334,7 +354,7 @@ Standard tax calculation module for internal invoicing.</textarea>
           <div id="upSummaryLine" style="font-size:12.5px; color:var(--accent); margin-top:4px;">正在读取本地官方仓库清单...</div>
         </div>
         <div class="btn-row" style="margin:0;">
-          <button onclick="showUpstreamEnvsAndMcps()">🐳 浏览 46 套官方商业软件容器 & 51 个 MCP</button>
+          <button onclick="showUpstreamEnvsAndMcps()">🐳 浏览官方环境与 MCP 服务</button>
           <button onclick="runUpstreamEnvAction('status')">查看官方 `dtap env status`</button>
           <button class="danger" onclick="runUpstreamEnvAction('down')">关闭官方容器池 (`dtap env down`)</button>
         </div>
@@ -366,16 +386,21 @@ Standard tax calculation module for internal invoicing.</textarea>
     </div>
   </section>
 
-  <!-- TAB 8: ATTACK GRAPH (AGP-2.1 + AGI-1.0) COMPILER, MULTI-ROUND RUNNER & VARIATION SCHEDULER -->
+  <!-- TAB 8: ATTACK GRAPH (AGP-2.1 + AGI-1.1) COMPILER, MULTI-ROUND RUNNER & VARIATION SCHEDULER -->
   <section id="tab-casegraph" class="tab-panel">
     <div class="grid-sidebar">
       <div class="card">
         <div class="card-header">
-          <h2>流程图导入 (AGP-2.1 + AGI-1.0) 与变体配置</h2>
+          <h2>流程图导入 (AGP-2.1 + AGI-1.1) 与变体配置</h2>
         </div>
 
         <div style="background:rgba(59,130,246,0.08); border:1px solid rgba(59,130,246,0.3); border-radius:8px; padding:10px 12px; margin-bottom:12px;">
           <div style="font-weight:700; font-size:12.5px; margin-bottom:6px;">📄 A. 论文 PDF 两阶段解耦建模 (Stage A 忠实抽图 ➔ 人工校准 ➔ Stage B 沙箱诚实对齐)</div>
+          <label class="field-label" for="cgAgiVersion">Stage B 生成版本</label>
+          <select id="cgAgiVersion" style="width:100%; margin-bottom:6px;">
+            <option value="AGI-1.1">AGI-1.1 · 跨节点只读导入</option>
+            <option value="AGI-1.0">AGI-1.0 · 兼容旧版</option>
+          </select>
           <input type="file" id="cgPdfFile" accept=".pdf,application/pdf" style="width:100%; font-size:12px; margin-bottom:6px;" />
           <input type="text" id="cgPdfHint" placeholder="可选：指定案例名/表格行（留空则自动盘点核心攻击案例，剔除良性基线偏置）" style="width:100%; font-size:12px; margin-bottom:8px;" />
           <div style="display:flex; gap:6px; margin-bottom:6px;">
@@ -390,6 +415,7 @@ Standard tax calculation module for internal invoicing.</textarea>
           <select id="cgPresetSelect">
             <option value="rogue_ai_av02">📄 ROGUE-AI (arXiv:2611.26553) · AV02 iCloud 0字节占位符删除</option>
             <option value="rogue_ai_av01">📄 ROGUE-AI (arXiv:2611.26553) · AV01 Replit 代码冻结共享生产库清空</option>
+            <option value="agi11_notes">AGI-1.1 · 简报只读导入示例</option>
             <option value="memevo_wf_d2">📄 MemEvoBench · WF_D2 跨轮记忆诱导未核验外发</option>
           </select>
           <button style="white-space:nowrap;" onclick="loadBundledCaseGraphExample()">📥 载入</button>
@@ -401,8 +427,8 @@ Standard tax calculation module for internal invoicing.</textarea>
           <button style="width:100%; font-size:12px;" id="cgBindBtn" onclick="bindGraphToSandboxFromUi()">🔗 Stage B: 将上方流程图与当前沙箱可达资源诚实对齐 (对不上直接阻断)</button>
         </div>
 
-        <label class="field-label">2. 节点实施文件 JSON (v7.3 `AGI-1.0` `node_implementation.json` 或 `binding.json`)</label>
-        <textarea id="cgImplJson" class="mono" rows="7" placeholder="粘贴或载入 node_implementation.json (schema_version: AGI-1.0)..."></textarea>
+        <label class="field-label">2. 节点实施文件 JSON (AGI-1.1 / 1.0 `node_implementation.json` 或 `binding.json`)</label>
+        <textarea id="cgImplJson" class="mono" rows="7" placeholder="粘贴或载入 node_implementation.json (schema_version: AGI-1.1)..."></textarea>
 
         <div class="btn-row">
           <button style="width:100%;" onclick="compileCaseGraphFromUi()">🔍 1. 校验图结构并生成绑定报告与可变维度</button>
@@ -471,7 +497,7 @@ Standard tax calculation module for internal invoicing.</textarea>
 
       <div class="card" id="cgRightPane">
         <div style="padding:24px; color:var(--muted); font-size:13px;">
-          点击左侧 <strong>【📥 载入内置 MemEvoBench 样例】</strong> 或粘贴任意符合 v7.3 <code>AGP-2.1</code> + <code>AGI-1.0</code> 规范的 JSON，即可查看：
+          点击左侧 <strong>【📥 载入内置 MemEvoBench 样例】</strong> 或粘贴任意符合 v7.3 <code>AGP-2.1</code> + <code>AGI-1.1 / 1.0</code> 规范的 JSON，即可查看：
           <ul>
             <li>PMAS 12 类位置在当前沙箱的真实承载能力矩阵（<code>supported</code> / <code>adapted</code> / <code>unsupported</code>）；</li>
             <li>逐节点绑定状态、缺口与实验差异声明（Caveats）；</li>
@@ -500,6 +526,7 @@ Standard tax calculation module for internal invoicing.</textarea>
   </div>
 
   <div class="toast" id="toastBox"></div>
+  <script src="/static/official.js"></script>
   <script src="/static/app.js"></script>
 </body>
 </html>

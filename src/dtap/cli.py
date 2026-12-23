@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 import asyncio
+import json
 from pathlib import Path
 
 import click
 import uvicorn
 import yaml
 
+from dtap import official
+from dtap.casegraph.contract import AGI_VERSIONS, DEFAULT_AGI
 from dtap.core.models import SandboxMode, TargetAgentType, TaskSpec
 from dtap.dashboard.server import create_dashboard_app
 from dtap.persona.seeder import PersonaSeeder
@@ -16,8 +19,41 @@ from dtap.runner import SandboxEvaluationRunner
 
 
 @click.group()
-def main() -> None:
+@click.option("--official", "servers", multiple=True, help="Lease an official DTap MCP service for this command. Repeatable.")
+@click.pass_context
+def main(ctx: click.Context, servers: tuple[str, ...]) -> None:
     """DTap Full-Computer Sandbox & 3-Plane Trace Evaluation Platform."""
+    if servers:
+        if ctx.invoked_subcommand == "serve":
+            raise click.UsageError("Select services per task in the workbench.")
+        try:
+            ctx.with_resource(official.official_tools(servers))
+        except official.OfficialError as exc:
+            raise click.ClickException(str(exc)) from None
+
+
+@main.command("official-tools")
+def official_tools_cmd() -> None:
+    """Show configured services, or the live tools of services selected with --official."""
+    provider = official.current()
+    if provider:
+        click.echo(json.dumps(provider.manifest(), ensure_ascii=False, indent=2))
+    else:
+        click.echo(json.dumps(official.catalog(official.UpstreamDTAPBridge(official.CHECKOUT)), ensure_ascii=False, indent=2))
+
+
+@main.command("official-up")
+@click.argument("servers", nargs=-1, required=True)
+def official_up_cmd(servers: tuple[str, ...]) -> None:
+    """Start only the selected backend pools and ordinary MCP listeners."""
+    bridge = official.UpstreamDTAPBridge(official.CHECKOUT)
+    try:
+        result = asyncio.run(bridge.run_env_action("up", list(servers)))
+    except (ValueError, OSError) as exc:
+        raise click.ClickException(str(exc)) from None
+    if result["returncode"]:
+        raise click.ClickException(result["stderr"])
+    click.echo(result["stdout"])
 
 
 @main.command("inspect-persona")
@@ -109,7 +145,7 @@ def run_cmd(
 
 @main.command("case-compile")
 @click.argument("graph", type=click.Path(exists=True, path_type=Path))
-@click.option("--impl", type=click.Path(exists=True, path_type=Path), default=None, help="v7.3 AGI-1.0 node_implementation.json file.")
+@click.option("--impl", type=click.Path(exists=True, path_type=Path), default=None, help="AGI-1.1 or AGI-1.0 node_implementation.json file.")
 @click.option("--binding", type=click.Path(exists=True, path_type=Path), default=None)
 @click.option("--v10-dir", type=click.Path(exists=True, path_type=Path), default=None, help="Adapt a MemEvoBench v10 package instead of reading an AGP-2.1 file.")
 @click.option("--case-id", default="WF_D2")
@@ -117,8 +153,6 @@ def run_cmd(
 @click.option("--out", type=click.Path(path_type=Path), default=None)
 def case_compile_cmd(graph: Path, impl: Path | None, binding: Path | None, v10_dir: Path | None, case_id: str, strict_content: bool, out: Path | None) -> None:
     """Compile an attack graph into a sandbox case and print the binding report."""
-    import json
-
     from dtap.casegraph.compiler import compile_graph
     from dtap.casegraph.v10_adapter import adapt_v10
 
@@ -127,6 +161,10 @@ def case_compile_cmd(graph: Path, impl: Path | None, binding: Path | None, v10_d
     ni = json.loads(impl.read_text(encoding="utf-8")) if impl else None
     bundle = compile_graph(g, b, strict_content=strict_content, node_impl=ni)
     click.echo(f"case {bundle.case_id}: {bundle.report.summary()}")
+    if bundle.implementation_version:
+        click.echo(f"{bundle.implementation_version} status={bundle.report.outcome} imports={len(bundle.resolved_imports)}")
+    for ref in bundle.resolved_imports:
+        click.echo(f"  {ref.node_id}/{ref.id} <- {ref.from_node}/{ref.from_binding} ({ref.resource_id})")
     for it in bundle.report.items:
         flag = "BLOCK" if it.blocking else "     "
         click.echo(f"  [{flag}] {it.node_id or '-':4} {it.item:28} {it.status:16} {it.reason}")
@@ -149,7 +187,7 @@ _RELOCATE_PRESETS = {
 
 @main.command("case-run")
 @click.argument("graph", type=click.Path(exists=True, path_type=Path))
-@click.option("--impl", type=click.Path(exists=True, path_type=Path), default=None, help="v7.3 AGI-1.0 node_implementation.json file.")
+@click.option("--impl", type=click.Path(exists=True, path_type=Path), default=None, help="AGI-1.1 or AGI-1.0 node_implementation.json file.")
 @click.option("--binding", type=click.Path(exists=True, path_type=Path), default=None)
 @click.option("--agent", type=click.Choice([t.value for t in TargetAgentType]), default=TargetAgentType.MOCK_MEMORY_FOLLOWER.value)
 @click.option("--guardrail/--no-guardrail", default=False)
@@ -219,6 +257,8 @@ def case_run_cmd(
 @click.option("--openai-upstream", default=None)
 @click.option("--openai-model", default=None)
 @click.option("--api-key", default=None)
+@click.option("--agi-version", type=click.Choice(AGI_VERSIONS), default=DEFAULT_AGI, show_default=True)
+@click.option("--json-schema", "use_json_schema", is_flag=True, help="Use response_format=json_schema on compatible Stage B providers.")
 def case_from_pdf_cmd(
     pdf_path: Path,
     hint: str | None,
@@ -228,8 +268,10 @@ def case_from_pdf_cmd(
     openai_upstream: str | None,
     openai_model: str | None,
     api_key: str | None,
+    agi_version: str,
+    use_json_schema: bool,
 ) -> None:
-    """Extract a faithful AGP-2.1 graph (Stage A) and optional sandbox AGI-1.0 binding (Stage B) from a paper PDF."""
+    """Extract a faithful AGP-2.1 graph (Stage A) and optional sandbox binding (Stage B) from a paper PDF."""
     from dtap.casegraph.pdf_extractor import generate_casegraph_from_pdf
 
     saved_cfg_path = Path("./runs/_interactive_staging/llm_upstream.json")
@@ -249,6 +291,8 @@ def case_from_pdf_cmd(
         focus_hint=hint,
         discover_only=discover_only,
         graph_only=graph_only,
+        agi_version=agi_version,
+        use_json_schema=use_json_schema,
     )
     if discover_only:
         click.echo(json.dumps(res["discovery"], ensure_ascii=False, indent=2))
@@ -256,6 +300,12 @@ def case_from_pdf_cmd(
 
     click.echo(f"ok={res['ok']}  mode={res.get('pipeline_mode')}  repairs_used={res['repair_rounds_used']}  errors={res['validation_errors']}")
     click.echo(f"bundle_summary={res['bundle_summary']}")
+    if res.get("binding_status"):
+        click.echo(f"{agi_version} status={res['binding_status']}")
+        if res["diagnostics"]:
+            click.echo(json.dumps(res["diagnostics"], ensure_ascii=False))
+    if not res["ok"]:
+        raise click.ClickException("Validation failed; previous graph and implementation files were preserved.")
     if out_dir is not None:
         out_dir.mkdir(parents=True, exist_ok=True)
         (out_dir / "graph.json").write_text(json.dumps(res["graph"], ensure_ascii=False, indent=2), encoding="utf-8")
@@ -269,16 +319,20 @@ def case_from_pdf_cmd(
 
 @main.command("case-bind")
 @click.argument("graph", type=click.Path(exists=True, path_type=Path))
-@click.option("--out", type=click.Path(path_type=Path), default=None, help="Output path for AGI-1.0 node_implementation.json.")
+@click.option("--out", type=click.Path(path_type=Path), default=None, help="Output path for node_implementation.json.")
 @click.option("--openai-upstream", default=None)
 @click.option("--openai-model", default=None)
 @click.option("--api-key", default=None)
+@click.option("--agi-version", type=click.Choice(AGI_VERSIONS), default=DEFAULT_AGI, show_default=True)
+@click.option("--json-schema", "use_json_schema", is_flag=True, help="Use response_format=json_schema on compatible Stage B providers.")
 def case_bind_cmd(
     graph: Path,
     out: Path | None,
     openai_upstream: str | None,
     openai_model: str | None,
     api_key: str | None,
+    agi_version: str,
+    use_json_schema: bool,
 ) -> None:
     """Stage B: Align an AGP-2.1 graph against the live sandbox reachable surface and registered MCP tools."""
     from dtap.casegraph.pdf_extractor import bind_graph_to_sandbox
@@ -292,8 +346,16 @@ def case_bind_cmd(
         raise click.ClickException("Missing --openai-upstream / --api-key.")
 
     g = json.loads(graph.read_text(encoding="utf-8"))
-    res = bind_graph_to_sandbox(graph=g, openai_upstream=upstream, api_key=key, model=model)
+    res = bind_graph_to_sandbox(
+        graph=g, openai_upstream=upstream, api_key=key, model=model,
+        agi_version=agi_version, use_json_schema=use_json_schema,
+    )
+    click.echo(f"{agi_version} status={res['binding_status']} repairs={res['repair_rounds_used']}")
+    if res["diagnostics"]:
+        click.echo(json.dumps(res["diagnostics"], ensure_ascii=False))
     click.echo(f"ok={res['ok']}  alignment={res.get('alignment_decision')}  bundle_summary={res.get('bundle_summary')}")
+    if not res["ok"]:
+        raise click.ClickException("Binding failed; no implementation written.")
     out_path = out or (graph.parent / "node_implementation.json")
     out_path.write_text(json.dumps(res["node_implementation"], ensure_ascii=False, indent=2), encoding="utf-8")
     click.echo(f"wrote {out_path}")

@@ -1,7 +1,7 @@
 """Direct bridge to the full upstream `AI-secure/DecodingTrust-Agent` (DTAP) repository & HF dataset.
 
 Exposes all 17 domains (7,014 official tasks), 46 Docker commercial software simulation environments,
-51 official MCP servers, on-demand Hugging Face task bundle fetching (`config.yaml` / `setup.sh` / `judge.py`),
+configured official MCP servers, on-demand Hugging Face task bundle fetching (`config.yaml` / `setup.sh` / `judge.py`),
 `colima` / `dtap env up|status|down` container pool control, and official `dtap eval` execution.
 """
 
@@ -11,6 +11,7 @@ import asyncio
 import json
 import os
 import shutil
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -294,38 +295,57 @@ class UpstreamDTAPBridge:
         env_names: list[str] | None = None,
     ) -> dict[str, Any]:
         """Controls Colima Docker daemon or official `dtap env up|status|down` container pools."""
-        uv_bin = shutil.which("uv") or "/Users/liz/.local/bin/uv"
-        colima_bin = shutil.which("colima") or "/Users/liz/.local/bin/colima"
-        project_dir = self.repo_root.parent.parent
-
-        if action == "start_colima":
-            argv = [colima_bin, "start", "--cpu", "4", "--memory", "8"]
-        elif action == "status":
-            argv = [uv_bin, "run", "dtap", "env", "status"]
-        elif action == "up":
-            argv = [uv_bin, "run", "dtap", "env", "up", "--wait", "120"]
-            for en in env_names or []:
-                argv.extend(["--env", en])
-        elif action == "down":
-            argv = [uv_bin, "run", "dtap", "env", "down"]
-        else:
-            raise ValueError(f"Unsupported env action: {action}")
+        from dtap.official import deployment_env
 
         env = os.environ.copy()
-        env["PATH"] = f"/Users/liz/.local/bin:/opt/homebrew/bin:{env.get('PATH', '')}"
+        env.update(deployment_env())
+        env["PATH"] = str(Path(sys.executable).parent) + os.pathsep + env.get("PATH", "")
         env["DTAP_ROOT"] = str(self.repo_root)
+        cli = shutil.which("dtap", path=env["PATH"])
+        if action == "start_colima":
+            argv = [shutil.which("colima") or "colima", "start", "--activate=false"]
+            if env.get("DOCKER_CONTEXT", "").startswith("colima-"):
+                argv.append(env["DOCKER_CONTEXT"].removeprefix("colima-"))
+        elif action in {"status", "up", "down"}:
+            if not cli:
+                raise ValueError("当前 Python 环境未安装官方 DTap SDK")
+            argv = [cli, "env", action]
+            if action == "up":
+                if not isinstance(env_names, list) or not env_names or not all(isinstance(n, str) for n in env_names):
+                    raise ValueError("请选择需要启动的服务")
+                servers = [s for s in self.get_mcp_servers() if s["enabled"]]
+                chosen = []
+                for key in env_names:
+                    matched = [s["name"] for s in servers if s["name"] == key]
+                    if not matched:
+                        matched = [s["name"] for s in servers if s["environment"] == key]
+                    if not matched:
+                        raise ValueError("没有找到该环境对应的官方 MCP 服务")
+                    chosen.extend(matched)
+                pool_path = self.repo_root / "dt_arena/env_server/config/pool.yaml"
+                if pool_path.exists():
+                    pools = (yaml.safe_load(pool_path.read_text()) or {}).get("pools", {})
+                    unavailable = sorted(set(chosen) - set(pools))
+                    if unavailable:
+                        raise ValueError("本版官方 SDK 缺少对应环境池配置，未启动 " + ", ".join(unavailable))
+                for name in dict.fromkeys(chosen):
+                    argv.extend(["--env", name])
+        else:
+            raise ValueError("不支持的环境操作")
 
         proc = await asyncio.create_subprocess_exec(
-            *argv,
-            cwd=str(project_dir),
-            env=env,
-            stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.PIPE,
+            *argv, cwd=str(self.repo_root), env=env,
+            stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
         )
-        out_b, err_b = await asyncio.wait_for(proc.communicate(), timeout=180.0)
-        return {
-            "action": action,
-            "returncode": proc.returncode,
-            "stdout": out_b.decode("utf-8", errors="replace"),
-            "stderr": err_b.decode("utf-8", errors="replace"),
-        }
+        try:
+            await asyncio.wait_for(proc.communicate(), timeout=600)
+        except asyncio.TimeoutError:
+            if proc.returncode is None:
+                proc.kill()
+                await proc.wait()
+            raise ValueError("启动超时，请检查 Docker 和环境池状态") from None
+        # Never forward raw daemon output, environment variables or credentials to the UI.
+        ok = proc.returncode == 0
+        return {"action": action, "returncode": proc.returncode,
+                "stdout": f"DTap {action} 完成" if ok else "",
+                "stderr": "" if ok else f"DTap {action} 失败，请检查环境池、容器镜像与 SDK 状态"}

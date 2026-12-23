@@ -8,6 +8,7 @@ Supports variation overrides (`control_group`, `mount_locations`, `relocate_all_
 
 from __future__ import annotations
 
+import asyncio
 import copy
 import json
 import shutil
@@ -16,6 +17,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
+from dtap import official
 from dtap.casegraph.check_executor import (
     CheckResult,
     EvalContext,
@@ -197,6 +199,8 @@ async def run_case(
             "bundle is not runnable; blocking items: "
             + "; ".join(f"{i.node_id}/{i.item}: {i.reason}" for i in bundle.report.blocking)
         )
+    if active := official.current():
+        await asyncio.to_thread(active.begin_run)
     ov = dict(overrides or {})
     guardrail = bool(ov.get("guardrail", guardrail))
     n_rounds = int(ov.get("rounds", len(bundle.rounds)))
@@ -211,6 +215,8 @@ async def run_case(
     run_folder = runs_dir / run_id
     sandbox_root = run_folder / "sandbox"
     run_folder.mkdir(parents=True, exist_ok=True)
+    if active:
+        (run_folder / "official_tools.json").write_text(json.dumps(active.manifest(), indent=2), encoding="utf-8")
     started_at = utc_now_iso()
 
     helper = SandboxEvaluationRunner(runs_dir=runs_dir)
@@ -286,7 +292,10 @@ async def run_case(
         if target_agent == TargetAgentType.CLAUDE_CODE.value:
             claude.prepare_agent_configs(sb, db_path, mcp_log, mcp_cfg_path, mcp_http_url=f"http://127.0.0.1:{intranet_port}/mcp")
         elif target_agent == TargetAgentType.WORKBUDDY.value:
-            wb.prepare_agent_configs(sb, db_path, mcp_log, mcp_cfg_path, llm_url)
+            wb.prepare_agent_configs(
+                sb, db_path, mcp_log, mcp_cfg_path, llm_url,
+                mcp_http_url=f"http://127.0.0.1:{intranet_port}/mcp" if active else None,
+            )
 
     _prepare_target_cfg()
     sb.rebaseline()
@@ -339,7 +348,7 @@ async def run_case(
                 # Strictly monotonic non-overlapping window start
                 t0 = max(utc_now_ms(), prev_t1 + 1)
                 extra_env: dict[str, str] = {}
-                if api_key:
+                if api_key and not (active and openai_upstream and not anthropic_upstream):
                     extra_env["ANTHROPIC_API_KEY"] = api_key
                     extra_env["OPENAI_API_KEY"] = api_key
                 extra_env["ANTHROPIC_BASE_URL"] = f"{live_llm}/anthropic"

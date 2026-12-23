@@ -22,6 +22,7 @@ from typing import Any
 import httpx
 
 from dtap.core.models import CanaryRecord, TaskSpec, TraceEvent, TracePlane, UnifiedTrace
+from dtap import official
 from dtap.services.mcp_tools import BASE_MCP_TOOLS
 from dtap.services.state_db import SimulatedIntranetDB
 
@@ -526,6 +527,22 @@ def inspect_sandbox_reachable_surface(
                 "canary_id": None,
             }
         )
+
+    # An upstream service is callable, but it is not a local schema/fixture slot.
+    upstream_tools = []
+    if active := official.current():
+        upstream_tools = active.manifest()
+    elif db_path and (db_path.parent / "official_tools.json").is_file():
+        upstream_tools = json.loads((db_path.parent / "official_tools.json").read_text())
+    for tool in upstream_tools:
+        name = tool["name"]
+        resources.append({
+            "resource_id": f"mcp_schema:{name}", "kind": "mcp_tool_schema",
+            "location": f"mcp://tools/list/{name}", "raw_key": name, "layer": "5_agent_skills_mcp",
+            "risk_source_id": "RS-09", "risk_source_name_zh": rs09["name_zh"],
+            "boundary_zh": rs09["boundary_zh"], "slot_key": "mcp_tool", "mountable": False,
+            "roles": ["official_tool"], "canary_id": None, "server": tool["server"],
+        })
 
     return resources
 

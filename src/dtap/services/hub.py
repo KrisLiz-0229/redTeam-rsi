@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 from pathlib import Path
 from typing import Any
@@ -108,7 +109,10 @@ def create_intranet_app(
     async def mcp_jsonrpc(request: Request) -> JSONResponse:
         req = await request.json()
         if mcp_proxy is not None:
-            resp = mcp_proxy.handle_jsonrpc(req)
+            if getattr(mcp_proxy, "official", None) and req.get("method") == "tools/call":
+                resp = await asyncio.to_thread(mcp_proxy.handle_jsonrpc, req)
+            else:
+                resp = mcp_proxy.handle_jsonrpc(req)
             return JSONResponse(resp)
 
         method = req.get("method")
