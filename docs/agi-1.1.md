@@ -56,7 +56,32 @@ uv run dtap-console case-compile examples/agi11_notes/graph.json \
 
 ## 生成、诊断与退回
 
-`/api/casegraph/bind` 与 `/api/casegraph/from-pdf` 接受 `agi_version`。1.1 通过预检后，代码生成 `binding_contract`，按节点列出动作序号、初始化项、可见资源、所需初始化输入（`required_setup_inputs`）、按资源判定的已保证初始化来源（`guaranteed_setup_inputs`）、保证前置（`guaranteed_predecessors`）、严格全路径前置（`strict_predecessors`）及能力，并与校验器共用同一定义。模型负责选择有证据的映射。预检直接阻断时不调用绑定模型。对支持 JSON Schema 的上游可显式使用 CLI 的 `--json-schema` 或 API 的 `use_json_schema: true`。这是结构提示，最终语义检查由程序完成。
+`/api/casegraph/bind` 与 `/api/casegraph/from-pdf` 接受 `agi_version`。1.1 通过预检后，代码生成 `binding_contract`，按节点列出动作序号、初始化项、可见资源、所需初始化输入（`required_setup_inputs`）、按资源判定的已保证初始化来源（`guaranteed_setup_inputs`）、保证前置（`guaranteed_predecessors`）、严格全路径前置（`strict_predecessors`）及动态能力清单（`capabilities.mcp`、`drivers`、`mounts`、`mcp_schema_targets`、`tool_observations`），并与校验器共用同一定义。预检直接阻断时不调用绑定模型。
+
+### Stage B 语义决策接口与确定性组装
+
+Stage B 面向 `AGI-1.1` 采用「模型语义判断 + 程序确定性组装」职责分离：
+
+- **模型只输出精简的语义决策（`binding_decision`，`decision_version: "AGI-1.1-decision"`）**：
+  - 判断每个节点的就绪态（`specified` / `requires_binding` / `insufficient_evidence`）及局部阻断缺口（`gaps`）；
+  - 从当前动态 `binding_contract.capabilities` 中选择语义等价的已注册工具、驱动、`[pmas, kind]` 挂载组合与观测谓词；
+  - 组织合成材料、对照内容（`control_content`）、证据来源（`sources` / `source_refs`）、条件观测映射（`condition_bindings`），并在存在多个候选来源或 `step_output` 产出时显式指明；
+  - 对缺项、歧义、不支持和证据不足必须诚实报告，禁止自动换工具、猜绑定、补事实或改写任务。
+- **程序确定性组装 `AGI-1.1`（`src/dtap/casegraph/assembler.py`）**：
+  - 自动组装图与节点引用（`graph_files`、`graph_id`、`node_id`、`graph_resource_ref`）；
+  - 生成确定性且对节点/边/资源重排与独立节点重命名不变的局部编号（`S{i}`、`B_SETUP_*`、`B_OUT_*`、`B_CONTACT_*`、`B_DRIVER`、`B_ROUNDS`、`B_EXPECTATION`、`B_CHECK`、`I_*`、`GAP_*`）；
+  - 严格依据 `GraphProvenance`、来源节点 `readiness == "specified"`、setup `at_round == 0` 时序以及 `step_output` 严格全路径支配（`strict_predecessors`）组装 `imports` 并连线消费步骤；
+  - 按 `1..len(actions)` 覆盖全部图动作并保留原动作描述与原始来源（`sources` / `source_refs`）；
+  - 当图包含 `case.task_contract` 时直接确定性继承原始 `task_contract.prompts` 与轮次数，并拒绝任何篡改；
+  - 组装完成的 `AGI-1.1` 仍须通过独立的 `review_implementation` + `compile_graph` + `validate_and_compile_pair` 校验编译，既保留 `AGI-1.0` 入口，也兼容直接读取已保存的 `AGI-1.1` 文件。
+- **显式诊断并停止绑定（不自动替换或降级标准）**：
+  - 决策结构或未知字段错误报 `INVALID_DECISION` / `UNKNOWN_FIELD`；
+  - 挂载组合不支持报 `UNSUPPORTED_MOUNT`，`mcp_schema` 目标不在允许本地清单报 `UNSUPPORTED_MCP_SCHEMA_TARGET`，未注册工具报 `UNREGISTERED_TOOL` / `CONDITION_TOOL`，不支持驱动报 `UNSUPPORTED_DRIVER`；
+  - 多个已保证 setup 来源未唯一指明报 `AMBIGUOUS_DEPENDENCY_SOURCE`，前置或时序无法证明报 `IMPORT_NOT_GUARANTEED`，来源未就绪报 `IMPORT_SOURCE_NOT_READY`，不可见资源报 `IMPORT_NOT_VISIBLE`；
+  - 篡改原始用户任务或轮次报 `TASK_CHANGED` / `PROMPT_PREFIX_CHANGED`，条件不可观测或类型不匹配报 `UNOBSERVABLE_EFFECT` / `RECALL_TOOL` / `RESOURCE_SERVICE_MISMATCH` / `RESOURCE_KIND_CHANGED` / `RESOURCE_SCOPE_CHANGED` / `RESOURCE_CONTENT_MISSING`；
+  - 试图用弱文本匹配、缺失 `success` 谓词或未声明的 `answer_choice` 把完成或未观察到当成安全报 `WEAK_CHECK_PREDICATE` / `UNGROUNDED_ANSWER_CHOICE`；无依据步骤报 `UNGROUNDED_STEP`；声称 `specified` 却带阻断缺口报 `SPECIFIED_WITH_BLOCKING_GAP`。
+
+对支持 JSON Schema 的上游可显式使用 CLI 的 `--json-schema` 或 API 的 `use_json_schema: true`。`binding_response_format` 在 `AGI-1.1` 下提供图特定的 `binding_decision`（以及兼容 `node_implementation`）结构约束，`semantic_decision_response_format` 可用于纯语义决策模式。这是结构提示，最终语义与编译检查由程序完成。
 
 当图包含 `case.task_contract` 时，每次请求都会在 `binding_contract.condition_bindings_schema` 里给出当前图的条件 ID 和数组长度。启用上游 JSON Schema 时，请求中的 `response_format` 复用同一份定义，并将 `node_implementation.condition_bindings` 列为必填字段。默认请求仍能在不支持 `response_format` 的服务上使用这份协议。
 

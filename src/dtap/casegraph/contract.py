@@ -14,6 +14,7 @@ CONDITION_BINDINGS = TypeAdapter(list[ConditionBinding])
 
 LEGACY_AGI = "AGI-1.0"
 DEFAULT_AGI = "AGI-1.1"
+DECISION_SCHEMA_VERSION = "AGI-1.1-decision"
 AGI_VERSIONS = (LEGACY_AGI, DEFAULT_AGI)
 IMPORT_FIELDS = ("id", "from_node", "from_binding", "resource_id")
 FORWARD_RELATIONS = ("flow", "dependency", "observation")
@@ -286,8 +287,14 @@ def build_binding_contract(
 ) -> dict[str, Any]:
     """Only advertise names and compatibility, never live file contents."""
     task = (graph.get("case") or {}).get("task_contract")
+    tool_observations = {
+        t["name"]: t["evidence"]
+        for t in inventory.get("registered_mcp_tools", [])
+        if isinstance(t, dict) and isinstance(t.get("name"), str) and isinstance(t.get("evidence"), dict)
+    }
     return {
         "schema_version": DEFAULT_AGI,
+        "decision_version": DECISION_SCHEMA_VERSION,
         "graph_id": graph["graph_id"],
         "compatible": precheck["compatible"],
         "nodes": node_contracts(graph),
@@ -303,6 +310,7 @@ def build_binding_contract(
                 for m in inventory.get("mounter_capabilities", [])
                 if m.get("status") != "unsupported"
             ],
+            "tool_observations": tool_observations,
         },
     }
 
@@ -387,13 +395,29 @@ def binding_response_format(
         },
     }
     if version == DEFAULT_AGI:
+        from .assembler import semantic_decision_schema
+
         bindings = (contract or {}).get("condition_bindings_schema")
         implementation["properties"]["condition_bindings"] = bindings or condition_bindings_schema()
         if bindings is not None:
             implementation["required"].append("condition_bindings")
-    envelope = {
-        "type": "object",
-        "required": ["alignment_decision", "node_implementation"],
-        "properties": {"alignment_decision": {"type": "object"}, "node_implementation": implementation},
-    }
+        envelope = {
+            "type": "object",
+            "required": ["alignment_decision"],
+            "anyOf": [
+                {"required": ["binding_decision"]},
+                {"required": ["node_implementation"]},
+            ],
+            "properties": {
+                "alignment_decision": {"type": "object"},
+                "binding_decision": semantic_decision_schema(contract),
+                "node_implementation": implementation,
+            },
+        }
+    else:
+        envelope = {
+            "type": "object",
+            "required": ["alignment_decision", "node_implementation"],
+            "properties": {"alignment_decision": {"type": "object"}, "node_implementation": implementation},
+        }
     return {"type": "json_schema", "json_schema": {"name": "stage_b", "strict": False, "schema": envelope}}
