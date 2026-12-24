@@ -273,6 +273,8 @@ def build_binding_contract(
         "graph_id": graph["graph_id"],
         "compatible": precheck["compatible"],
         "nodes": node_contracts(graph),
+        **({"task_contract": graph["case"]["task_contract"]}
+           if (graph.get("case") or {}).get("task_contract") else {}),
         "capabilities": {
             "mcp": sorted(t["name"] for t in inventory.get("registered_mcp_tools", [])),
             "drivers": inventory.get("supported_driver_kinds", []),
@@ -364,6 +366,8 @@ def binding_response_format(version: str) -> dict[str, Any]:
             },
         },
     }
+    if version == DEFAULT_AGI:
+        implementation["properties"]["condition_bindings"] = objects
     envelope = {
         "type": "object",
         "required": ["alignment_decision", "node_implementation"],

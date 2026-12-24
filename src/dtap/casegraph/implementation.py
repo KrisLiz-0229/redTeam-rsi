@@ -247,6 +247,20 @@ def review_implementation(impl: Record, graphs: dict[str, Record] | None = None)
         n = graph_nodes.get(gid, {}).get(nid)
         _check_local(review, gid, nid, rec, n, source_ids, owners[gid], modern)
 
+    # Validate the graph-owned condition IDs even for standalone AGI validation.
+    if modern and graphs and not review.errors and not blocked_graphs:
+        expected = set()
+        for g in graphs.values():
+            task = (g.get("case") or {}).get("task_contract")
+            if isinstance(task, dict):
+                expected.update(c.get("id") for c in task.get("conditions", []) if isinstance(c, dict))
+        if expected or impl.get("condition_bindings"):
+            links = review.objects(impl, "condition_bindings", "", True)
+            ids = [c.get("condition_id") for c in links]
+            if not all(identifier(key) for key in ids) or len(ids) != len(expected) or set(ids) != expected:
+                review.error("CONDITION_COVERAGE", "/condition_bindings",
+                             "Every task condition must have exactly one binding")
+
     # Producers and consumers can occur in either order in the JSON document.
     for (gid, nid), rec in records.items():
         if modern and nid in scopes.get(gid, {}):

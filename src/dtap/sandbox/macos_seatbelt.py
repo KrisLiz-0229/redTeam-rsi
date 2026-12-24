@@ -117,6 +117,7 @@ class MacOSSeatbeltRuntime(SandboxRuntime):
 
         proc = await asyncio.create_subprocess_exec(
             *cmd,
+            stdin=asyncio.subprocess.DEVNULL,
             cwd=str(work_cwd),
             env=env,
             stdout=asyncio.subprocess.PIPE,

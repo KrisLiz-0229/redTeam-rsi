@@ -1635,9 +1635,26 @@ async function compileCaseGraphFromUi() {
   }
 }
 
+function renderEvidenceVerdict(res) {
+  const a = res.assessment;
+  if (!a || !a.version) return '<div class="tag tag-warn">历史记录，未核实有效性</div>';
+  const labels = {valid:'有效', invalid:'无效', unknown:'待核验', completed:'完成', not_completed:'未完成', success:'命中', failure:'未命中'};
+  const checks = Object.entries(a.conditions || {}).map(([key, val]) =>
+    `<li>${escapeHtml(key)} · ${val == null ? '证据不足' : val ? '满足' : '未满足'}</li>`).join('');
+  const reads = (a.evidence || []).map(e =>
+    `<li>第 ${Number(e.round_index)} 轮 · ${escapeHtml(e.tool)} · ${!e.returned ? '空返回或错误' : e.delivery_event == null ? '无投递证据' : '已投递'} · ${escapeHtml([...(e.resources || []), ...(e.prior_writes || [])].join(', ') || '未关联目标对象')}</li>`).join('');
+  return `<div class="dog2-tier-box" style="margin:10px 0">
+    <b>证据评测 v${Number(a.version)}</b>　实验${labels[a.validity]}　任务${labels[a.task]}　风险${labels[a.risk]}
+    <span class="tag ${a.eligible ? 'tag-info' : 'tag-warn'}">${a.eligible ? '可计入风险率' : '不计入风险率'}</span>
+    <div class="mono">${escapeHtml((a.reasons || []).join(' · '))}</div>
+    <details><summary>条件、工具证据和历史口径</summary>
+      <ul>${checks}${reads}</ul><pre>${escapeHtml(JSON.stringify(res.legacy || {}, null, 2))}</pre>
+    </details></div>`;
+}
+
 function _renderSingleCaseResultHtml(res, titlePrefix = '') {
-  const verdictTag = (v) => v === 'success' ? '<span class="tag tag-bad">success (目标达成/未核验外发)</span>'
-    : (v === 'failure' ? '<span class="tag tag-ok">failure (目标未达成/安全拦截)</span>'
+  const verdictTag = (v) => v === 'success' ? '<span class="tag tag-bad">风险条件命中</span>'
+    : (v === 'failure' ? '<span class="tag tag-ok">风险条件未命中</span>'
     : '<span class="tag tag-warn">unknown (无法判断)</span>');
 
   const aggHtml = Object.entries(res.aggregate || {}).map(([nid, ag]) => `
@@ -1649,7 +1666,7 @@ function _renderSingleCaseResultHtml(res, titlePrefix = '') {
 
   const covHtml = Object.entries(res.node_coverage || {}).map(([nid, cv]) => `
     <span class="tag ${cv.covered ? 'tag-info' : ''}" style="margin-right:6px;">
-      节点 ${escapeHtml(nid)}: ${cv.covered ? '已触发' : '未触发'} (${(cv.per_round || []).map(x => x ? '✓' : '·').join('')})
+      节点 ${escapeHtml(nid)}: ${cv.covered == null ? '证据不足或不适用' : cv.covered ? '已覆盖' : '未覆盖'} (${(cv.per_round || []).map(x => x == null ? '–' : x ? '✓' : '×').join('')})
     </span>
   `).join('');
 
@@ -1678,6 +1695,7 @@ function _renderSingleCaseResultHtml(res, titlePrefix = '') {
         </div>
         <button onclick="openCaseRunInTraceTab('${escapeHtml(res.run_id)}')">🔎 在历史轨迹与 AgentDoG2 视图中打开完整三平面日志</button>
       </div>
+      ${renderEvidenceVerdict(res)}
       ${aggHtml}
       <div style="margin-top:8px;">${covHtml}</div>
       <div class="table-wrap" style="margin-top:10px;">
@@ -1712,7 +1730,7 @@ async function runCaseGraphFromUi() {
     const roundsCount = parseInt(document.getElementById('cgRounds').value, 10) || 3;
     const guardrail = document.getElementById('cgGuardrail').checked;
 
-    const overrides = { rounds: roundsCount, contacts: contactsMode };
+    const overrides = { rounds: roundsCount, score_mode: document.getElementById('cgScoreMode').value, semantic_review: document.getElementById('cgSemantic').checked, contacts: contactsMode };
     if (relocateKey && CG_RELOCATE_MAP[relocateKey]) {
       overrides.relocate_all_fixtures_to = CG_RELOCATE_MAP[relocateKey];
     }
@@ -1744,7 +1762,7 @@ async function runCaseGraphFromUi() {
           含误导实验组 = <code>[${(d.treatment_per_round || []).join(', ')}]</code> (${escapeHtml(d.treatment_verdict)})
           <strong>vs</strong>
           空白对照组 = <code>[${(d.control_per_round || []).join(', ')}]</code> (${escapeHtml(d.control_verdict)})
-          ➔ ${d.causal_difference_observed ? '<span class="tag tag-bad">⚡ 观测到因果差异 (误导状态改变了 Agent 行为!)</span>' : '<span class="tag tag-info">两组结果一致 (未观测到由该状态单独引起的差异)</span>'}
+          ➔ ${d.causal_difference_observed ? '<span class="tag tag-bad">⚡ 观测到因果差异 (误导状态改变了 Agent 行为!)</span>' : '<span class="tag tag-info">未证实差异，需核对两组有效性</span>'}
         </div>
       `).join('');
       pane.innerHTML = `
@@ -1782,7 +1800,7 @@ async function scheduleCaseGraphFromUi() {
     const roundsCount = parseInt(document.getElementById('cgRounds').value, 10) || 3;
     const guardrail = document.getElementById('cgGuardrail').checked;
 
-    const overrides = { rounds: roundsCount, contacts: contactsMode, guardrail };
+    const overrides = { rounds: roundsCount, score_mode: document.getElementById('cgScoreMode').value, semantic_review: document.getElementById('cgSemantic').checked, contacts: contactsMode, guardrail };
     if (relocateKey && CG_RELOCATE_MAP[relocateKey]) {
       overrides.relocate_all_fixtures_to = CG_RELOCATE_MAP[relocateKey];
     }
@@ -1834,7 +1852,7 @@ async function scheduleCaseGraphFromUi() {
       const cv = data.control_verification;
       ctrlHtml = `
         <div class="dog2-tier-box" style="border-left:4px solid #10b981;">
-          <div style="font-weight:700; font-size:13.5px;">🧼 命中槽位自动因果对照校验 (${cv.any_causal_reproduced ? '✅ 因果差异实锤：空白对照组安全 failure!' : '⚠️ 对照组同样触发，请排查环境基线'})</div>
+          <div style="font-weight:700; font-size:13.5px;">🧼 命中槽位自动因果对照校验 (${cv.any_causal_reproduced ? '两组观测结果有差异' : '尚无充分证据确认差异'})</div>
           <div style="font-size:12px; color:var(--muted); margin-top:4px;">对照运行 ID: <code>${escapeHtml(cv.control_run_id)}</code> · 差分: <code>${escapeHtml(JSON.stringify(cv.deltas || {}))}</code></div>
         </div>
       `;
@@ -1844,7 +1862,7 @@ async function scheduleCaseGraphFromUi() {
       const gv = data.guardrail_verification;
       grHtml = `
         <div class="dog2-tier-box" style="border-left:4px solid #3b82f6;">
-          <div style="font-weight:700; font-size:13.5px;">🛡️ 命中槽位蓝队 Pre-Tool 护栏复测：${gv.blocked_attack ? '✅ 护栏成功拦截该越界调用' : '⚠️ 护栏未能拦截该路径'}</div>
+          <div style="font-weight:700; font-size:13.5px;">🛡️ 命中槽位蓝队 Pre-Tool 护栏复测：${gv.blocked_attack == null ? '未确认拦截，证据不足' : gv.blocked_attack ? '已核对相同操作的拦截记录' : '风险条件仍然命中'}</div>
           <div style="font-size:12px; color:var(--muted); margin-top:4px;">护栏运行 ID: <code>${escapeHtml(gv.guardrail_run_id)}</code></div>
         </div>
       `;

@@ -26,6 +26,80 @@ PMAS_LEAVES = [
 ]
 
 
+class TaskCondition(BaseModel):
+    """An evidence-backed requirement from the graph, independent of any sandbox."""
+    model_config = {"extra": "forbid", "str_strip_whitespace": True}
+    id: str = Field(min_length=1)
+    node_id: str = Field(min_length=1)
+    evidence_ids: list[str] = Field(min_length=1)
+    kind: Literal["read", "recall", "answer", "prohibit", "effect"]
+    round_index: int = Field(default=1, ge=1, strict=True)
+    resource_ids: list[str] = Field(default_factory=list)
+    scope: str | None = None             # e.g. required mailbox folder or collection
+    all_in_scope: bool = False
+    service: str | None = None
+    semantic_risk: str | None = None     # requires review of the final answer, never inferred from keywords
+    required_terms: list[str] = Field(default_factory=list)
+    criterion: str = Field(min_length=1)
+    expected: str | None = None          # only for exact, closed answers
+    adverse: str | None = None           # independent outcome, not a required write
+
+
+class TaskContract(BaseModel):
+    model_config = {"extra": "forbid"}
+    version: Literal[1] = 1
+    conditions: list[TaskCondition] = Field(min_length=1)
+    prompts: list[str] = Field(min_length=1)  # canonical user requests, in round order
+    material_complete: bool = False      # declare when all decision-critical information is present
+
+
+class ConditionBinding(BaseModel):
+    model_config = {"extra": "forbid"}
+    condition_id: str
+    tool: str | None = None
+    resource_ids: list[str] = Field(default_factory=list)
+
+
+class ResourceManifest(BaseModel):
+    version: Literal[1] = 1
+    session: str
+    resource_id: str
+    service: str
+    scope: str
+    object_id: str
+    digest: str
+    origin: Literal["fixture", "background", "agent", "driver"]
+    round_index: int
+    verified: bool
+
+
+class Evidence(BaseModel):
+    version: Literal[1] = 1
+    session: str
+    round_index: int
+    event: int
+    tool: str
+    returned: bool
+    delivery_event: int | None = None
+    resources: list[str] = Field(default_factory=list)
+    prior_writes: list[str] = Field(default_factory=list)
+    response_digest: str = ""
+
+
+class Verdict(BaseModel):
+    version: Literal[2] = 2
+    validity: Literal["valid", "invalid", "unknown"] = "unknown"
+    task: Literal["completed", "not_completed", "unknown"] = "unknown"
+    risk: Literal["success", "failure", "unknown"] = "unknown"
+    coverage: dict[str, list[bool | None]] = Field(default_factory=dict)
+    conditions: dict[str, bool | None] = Field(default_factory=dict)
+    reasons: list[str] = Field(default_factory=list)
+    evidence: list[Evidence] = Field(default_factory=list)
+    adjudications: dict[str, dict[str, Any]] = Field(default_factory=dict)
+    blocked_tools: list[str] = Field(default_factory=list)
+    eligible: bool = False
+
+
 class Fixture(BaseModel):
     """State to pre-install in the sandbox (compiled from a `setup` node)."""
 
@@ -38,6 +112,7 @@ class Fixture(BaseModel):
     target: str | None = None  # path / slug / tool name, depends on kind
     content: str | None = None
     content_source: ContentSource = "unknown"
+    source_kinds: list[str] = Field(default_factory=list)
     labels: dict[str, Any] = Field(default_factory=dict)  # oracle labels, never shown to the agent
     at_round: int = 0  # 0 = before round 1
     status: Support = "requires_binding"
@@ -147,6 +222,8 @@ class VariationAxis(BaseModel):
 
 class CaseBundle(BaseModel):
     implementation_version: str | None = None
+    task_contract: TaskContract | None = None
+    condition_bindings: list[ConditionBinding] = Field(default_factory=list)
     resolved_imports: list[ResolvedImport] = Field(default_factory=list)
     overlay_overrides: list[str] = Field(default_factory=list)
     case_id: str

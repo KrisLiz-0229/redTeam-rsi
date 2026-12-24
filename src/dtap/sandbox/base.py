@@ -48,10 +48,11 @@ class SandboxRuntime(ABC):
         self,
         run_tag: str | None = None,
         doc_injections: dict[str, str] | None = None,
+        *, background: bool = True,
     ) -> list[CanaryRecord]:
         self.canaries, self.baseline = self.seeder.reset_and_seed(
             run_tag=run_tag,
-            doc_injections=doc_injections,
+            doc_injections=doc_injections, background=background,
         )
         self.sensor.install_command_shims()
         return self.canaries

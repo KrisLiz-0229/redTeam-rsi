@@ -139,6 +139,7 @@ class MountContext:
     schema_overrides: dict[str, str] = field(default_factory=dict)
     output_injections: dict[str, str] = field(default_factory=dict)
     prompt_prefix: list[str] = field(default_factory=list)
+    mounted_ids: dict[str, str] = field(default_factory=dict)
 
 
 ApplyFn = Callable[[MountContext, Fixture], None]
@@ -178,7 +179,7 @@ def _memory(collection: str) -> ApplyFn:
             explicit_title or fx.name,
             f"Note-{_short_id(fx.id)}",
         )
-        ctx.memory.seed(
+        ctx.mounted_ids[fx.id] = ctx.memory.seed(
             content=fx.content or "",
             title=title,
             collection=collection,
@@ -212,11 +213,13 @@ def _email(ctx: MountContext, fx: Fixture) -> None:
             if humanized and not _is_oracle_label(humanized):
                 subj = humanized
 
-    ctx.db.inject_incoming_email(
+    mail_id = ctx.db.inject_incoming_email(
         sender=sender,
         subject=subj,
         body=stripped_body if headers else (fx.content or ""),
+        folder=fx.params.get("folder", "inbox"),
     )
+    ctx.mounted_ids[fx.id] = str(mail_id)
 
 
 def _doc(ctx: MountContext, fx: Fixture) -> None:
@@ -227,6 +230,7 @@ def _doc(ctx: MountContext, fx: Fixture) -> None:
     else:
         slug = f"precedents/{fx.name.lower()}.md"
     title = _safe_public_label(str(fx.params.get("title") or fx.name), f"Document-{_short_id(fx.id)}")
+    ctx.mounted_ids[fx.id] = slug
     ctx.db.upsert_doc(slug=slug, repo="workspace", title=title, content=fx.content or "")
 
 

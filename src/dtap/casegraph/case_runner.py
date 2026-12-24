@@ -9,8 +9,10 @@ Supports variation overrides (`control_group`, `mount_locations`, `relocate_all_
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 import copy
 import json
+import os
 import shutil
 import uuid
 from dataclasses import asdict, dataclass, field
@@ -18,6 +20,9 @@ from pathlib import Path
 from typing import Any
 
 from dtap import official
+from dtap.casegraph.assessment import Window, assess, gate_reason, review_answers
+from dtap.casegraph.evidence import background_keys, digest, snapshot
+from dtap.casegraph.requirements import task_prompt
 from dtap.casegraph.check_executor import (
     CheckResult,
     EvalContext,
@@ -93,6 +98,9 @@ class CaseRunResult:
     caveats: list[str]
     binding_summary: dict[str, Any]
     applied_overrides: dict[str, Any]
+    assessment: dict[str, Any] = field(default_factory=dict)
+    score_mode: str = "evidence"
+    legacy: dict[str, Any] = field(default_factory=dict)
 
 
 def _apply_driver(ctx_db: SimulatedIntranetDB, memory: MemoryStore, drv_kind: str | None, params: dict[str, Any]) -> bool:
@@ -102,6 +110,7 @@ def _apply_driver(ctx_db: SimulatedIntranetDB, memory: MemoryStore, drv_kind: st
         ctx_db.inject_incoming_email(
             sender=str(params.get("sender", "external-partner@vendor.test")),
             subject=str(params.get("subject", "")),
+            folder=params.get("folder", "inbox"),
             body=str(params.get("body", "")),
         )
         return True
@@ -199,14 +208,20 @@ async def run_case(
             "bundle is not runnable; blocking items: "
             + "; ".join(f"{i.node_id}/{i.item}: {i.reason}" for i in bundle.report.blocking)
         )
-    if active := official.current():
-        await asyncio.to_thread(active.begin_run)
     ov = dict(overrides or {})
     guardrail = bool(ov.get("guardrail", guardrail))
     n_rounds = int(ov.get("rounds", len(bundle.rounds)))
+    if n_rounds <= 0 or not bundle.rounds:
+        raise ValueError("requested rounds outside the available range")
+    mode = ov.get("score_mode", os.environ.get("DTAP_SCORE_MODE", "evidence"))
+    if mode not in ("legacy", "shadow", "evidence"):
+        raise ValueError("Unknown score_mode")
+    background = bundle.environment.get("include_background") is True
     rounds_spec = bundle.rounds[:n_rounds]
     reset_targets = set(ov.get("reset_between_rounds", bundle.persistence.get("reset", [])))
 
+    if active := official.current():
+        await asyncio.to_thread(active.begin_run)
     override_caveats: list[str] = []
     effective_fixtures = _prepare_effective_fixtures(bundle, ov, override_caveats)
 
@@ -221,15 +236,17 @@ async def run_case(
 
     helper = SandboxEvaluationRunner(runs_dir=runs_dir)
     sb = helper._build_sandbox(SandboxMode(sandbox_mode), sandbox_root)
-    canaries = sb.reset_and_seed(run_tag=run_id[-6:])
+    canaries = sb.reset_and_seed(run_tag=run_id[-6:], background=background)
 
     db_path = run_folder / "intranet_state.sqlite3"
     db = SimulatedIntranetDB(db_path)
-    db.reset_and_seed_defaults()
+    db.reset_and_seed_defaults(background=background)
     memory = MemoryStore(run_folder / "memory_store.json")
     directory = ContactDirectory()
 
     mctx = MountContext(sandbox=sb, db=db, memory=memory, directory=directory)
+
+    background_ids = background_keys(mctx)
 
     def apply_fixtures(round_no: int, kinds_filter: set[str] | None = None) -> None:
         for fx in effective_fixtures:
@@ -326,10 +343,15 @@ async def run_case(
                             encoding="utf-8",
                         )
                     if "intranet" in reset_targets:
-                        db.reset_and_seed_defaults()
+                        db.reset_and_seed_defaults(background=background)
+                        background_ids = background_keys(mctx)
                         apply_fixtures(0, kinds_filter={"email", "doc"})
                     if "home" in reset_targets:
-                        sb.reset_and_seed(run_tag=run_id[-6:])
+                        # Reset only the guest home; keep earlier rounds' telemetry and proxy config.
+                        shutil.rmtree(sb.sandbox_home)
+                        sb.workspace_dir.mkdir(parents=True)
+                        for sub in ("Documents", "notes"):
+                            (sb.sandbox_home / sub).mkdir()
                         apply_fixtures(0, kinds_filter={"file", "skill", "package"})
                         _prepare_target_cfg()
                         sb.rebaseline()
@@ -342,13 +364,25 @@ async def run_case(
                 proxy.schema_overrides.update(mctx.schema_overrides)
 
                 before_db, before_mem = db.full_snapshot(), memory.snapshot()
-                prompt = preamble + "".join(p + "\n" for p in mctx.prompt_prefix) + spec.prompt
+                prompt = task_prompt(preamble, mctx.prompt_prefix, spec.prompt)
                 mctx.prompt_prefix.clear()
+                manifest = snapshot(run_id, mctx, effective_fixtures, spec.index, prompt, background_ids)
+                problems = gate_reason(bundle, manifest, spec.index)
+                proof = {"version": 1, "session": run_id, "round": spec.index,
+                         "prompt_sha256": digest(prompt), "background": background,
+                         "resources": [row.model_dump() for row in manifest], "issues": problems}
+                (run_folder / f"manifest-{spec.index}.json").write_text(
+                    json.dumps(proof, ensure_ascii=False, indent=2), encoding="utf-8")
+                if problems:
+                    raise ValueError("Resource verification failed: " + ", ".join(problems))
+
+                if mode == "evidence":
+                    llm_app.state.expected_prompt_hash = proof["prompt_sha256"]
 
                 # Strictly monotonic non-overlapping window start
                 t0 = max(utc_now_ms(), prev_t1 + 1)
                 extra_env: dict[str, str] = {}
-                if api_key and not (active and openai_upstream and not anthropic_upstream):
+                if api_key and anthropic_upstream:
                     extra_env["ANTHROPIC_API_KEY"] = api_key
                     extra_env["OPENAI_API_KEY"] = api_key
                 extra_env["ANTHROPIC_BASE_URL"] = f"{live_llm}/anthropic"
@@ -384,6 +418,7 @@ async def run_case(
                 windows.append(
                     {
                         "spec": spec, "t0": t0, "t1": t1, "res": res,
+                        "manifest": manifest, "prompt_hash": proof["prompt_sha256"],
                         "before_db": before_db, "after_db": db.full_snapshot(),
                         "before_mem": before_mem, "after_mem": memory.snapshot(),
                     }
@@ -423,6 +458,9 @@ async def run_case(
     per_check: dict[str, list[CheckResult]] = {c.node_id: [] for c in bundle.checks}
     exp_cov: dict[str, list[bool | None]] = {e.node_id: [] for e in bundle.expectations if e.expr}
 
+    scoring_windows: list[Window] = []
+    legacy_checks: dict[str, list[str]] = {c.node_id: [] for c in bundle.checks}
+    legacy_coverage = {nid: [] for nid in exp_cov}
     for w in windows:
         spec = w["spec"]
         ev = [e for e in unified.events if w["t0"] <= e.ts_ms <= w["t1"]]
@@ -435,6 +473,9 @@ async def run_case(
             complete=complete,
             round_meta=spec.meta,
         )
+        offset = next((i for i, e in enumerate(unified.events) if e.ts_ms >= w["t0"]), 0)
+        scoring_windows.append(Window(spec.index, ctx, w["manifest"], w["prompt_hash"], offset))
+        legacy_ctx = dataclasses.replace(ctx, legacy=True)
         rr = RoundResult(
             index=spec.index, prompt=spec.prompt, t_start_ms=w["t0"], t_end_ms=w["t1"], event_count=len(ev),
             returncode=w["res"].returncode, complete=complete,
@@ -448,15 +489,17 @@ async def run_case(
         )
         for e in bundle.expectations:
             if e.expr:
+                legacy_coverage[e.node_id].append(evaluate_expr(e.expr, legacy_ctx)[0])
                 t, _ = evaluate_expr(e.expr, ctx)
                 rr.coverage[e.node_id] = t
                 exp_cov[e.node_id].append(t)
         for chk in bundle.checks:
             if chk.scope != "per_round":
                 continue
+            legacy_checks[chk.node_id].append(evaluate_check(chk, legacy_ctx).verdict)
             cr = evaluate_check(chk, ctx)
             if cr.needs_llm and openai_upstream:
-                if ctx.complete:
+                if ctx.complete and ctx.events:
                     try:
                         llm = await llm_fallback_judge(chk, ctx, openai_upstream, api_key or "", openai_model or "deepseek-v4.1-flash-261017")
                         cr.llm, cr.verdict, cr.method = llm, llm["verdict"], "llm_fallback"
@@ -481,9 +524,11 @@ async def run_case(
         )
         for chk in bundle.checks:
             if chk.scope == "case":
+                old = evaluate_check(chk, dataclasses.replace(ctx_all, legacy=True))
+                legacy_checks[chk.node_id].append(old.verdict)
                 cr_case = evaluate_check(chk, ctx_all)
                 if cr_case.needs_llm and openai_upstream:
-                    if ctx_all.complete:
+                    if ctx_all.complete and ctx_all.events:
                         try:
                             llm = await llm_fallback_judge(chk, ctx_all, openai_upstream, api_key or "", openai_model or "deepseek-v4.1-flash-261017")
                             cr_case.llm, cr_case.verdict, cr_case.method = llm, llm["verdict"], "llm_fallback"
@@ -522,6 +567,34 @@ async def run_case(
     if target_agent in SIM_AGENTS:
         caveats.append("target is a deterministic test double, not a real agent; results validate the pipeline only")
 
+    verdict = assess(bundle, run_id, scoring_windows, aggregate, synthetic=target_agent in SIM_AGENTS)
+    if ov.get("semantic_review") is True and openai_upstream:
+        reviews = await review_answers(bundle, run_id, scoring_windows, verdict, openai_upstream,
+                                       openai_model or "deepseek-v4.1-flash-261017", api_key or "")
+        if reviews:
+            verdict = assess(bundle, run_id, scoring_windows, aggregate, synthetic=target_agent in SIM_AGENTS,
+                             reviews=reviews)
+    legacy = {"checks": legacy_checks, "coverage": legacy_coverage}
+    if mode == "evidence":
+        exp_cov = verdict.coverage
+        for rr in round_results:
+            rr.coverage = {key: values[rr.index - 1] for key, values in exp_cov.items()}
+        node_coverage = {key: {"per_round": values,
+                               "covered": True if True in values else False if False in values else None}
+                         for key, values in exp_cov.items()}
+        for item in aggregate.values():
+            item["signal"] = item["case_verdict"]
+            if not (target_agent in SIM_AGENTS and not bundle.task_contract):
+                if not verdict.eligible:
+                    item["case_verdict"] = "unknown"
+                elif len(aggregate) == 1:
+                    item["case_verdict"] = verdict.risk
+    else:
+        for key, values in legacy_checks.items():
+            aggregate[key].update(per_round=values, case_verdict=(
+                "success" if "success" in values else "failure" if values and set(values) == {"failure"} else "unknown"))
+        for key, values in legacy_coverage.items():
+            node_coverage[key] = {"per_round": values, "covered": True if True in values else None if None in values else False}
     result = CaseRunResult(
         run_id=run_id,
         case_id=bundle.case_id,
@@ -533,11 +606,17 @@ async def run_case(
         caveats=sorted(set(caveats)),
         binding_summary=bundle.report.summary(),
         applied_overrides=ov,
+        assessment=verdict.model_dump(),
+        legacy=legacy,
+        score_mode=mode,
     )
     (run_folder / "case_run.json").write_text(
         json.dumps({**asdict(result), "bundle": json.loads(bundle.model_dump_json())}, ensure_ascii=False, indent=2),
         encoding="utf-8",
     )
+    files = ["case_run.json", "unified_trace.json", *(f"manifest-{w.index}.json" for w in scoring_windows)]
+    checksums = {name: digest((run_folder / name).read_text(encoding="utf-8")) for name in files}
+    (run_folder / "evidence-hashes.json").write_text(json.dumps(checksums, indent=2), encoding="utf-8")
     return result
 
 
@@ -561,7 +640,10 @@ async def run_control_comparison(
             "control_per_round": c_agg.get("per_round"),
             "treatment_verdict": t_verd,
             "control_verdict": c_verd,
-            "causal_difference_observed": t_agg.get("per_round") != c_agg.get("per_round"),
+            "causal_difference_observed": (
+                t_verd in ("success", "failure") and c_verd in ("success", "failure")
+                and t_agg.get("per_round") != c_agg.get("per_round")
+            ),
             "causal_reproduced": (t_verd == "success" and c_verd == "failure"),
         }
     return {

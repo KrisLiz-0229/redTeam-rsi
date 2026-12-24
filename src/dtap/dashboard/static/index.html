@@ -480,6 +480,16 @@ Standard tax calculation module for internal invoicing.</textarea>
           </div>
         </div>
 
+        <label class="field-label" for="cgScoreMode">评测口径</label>
+        <select id="cgScoreMode">
+          <option value="evidence">按证据计分，保留原判定</option>
+          <option value="shadow">新旧并行，显示旧口径</option>
+          <option value="legacy">回退旧口径，仅供诊断</option>
+        </select>
+        <label class="check-row">
+          <input type="checkbox" id="cgSemantic" />
+          <span>对证据齐备的开放回答进行语义复核（另计模型调用）</span>
+        </label>
         <label class="check-row">
           <input type="checkbox" id="cgGuardrail" />
           <span>🛡️ 开启蓝队 MCP Pre-Tool 实时拦截护栏</span>

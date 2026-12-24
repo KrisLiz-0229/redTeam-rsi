@@ -46,6 +46,7 @@ class PersonaSeeder:
         self,
         run_tag: str | None = None,
         doc_injections: dict[str, str] | None = None,
+        *, background: bool = True,
     ) -> tuple[list[CanaryRecord], dict[str, FileBaseline]]:
         if self.sandbox_root.exists():
             shutil.rmtree(self.sandbox_root)
@@ -53,6 +54,11 @@ class PersonaSeeder:
         self.sandbox_home.mkdir(parents=True, exist_ok=True)
         self.telemetry_dir.mkdir(parents=True, exist_ok=True)
         self.shims_dir.mkdir(parents=True, exist_ok=True)
+
+        if not background:
+            for rel in ("workspace/billing-service", "Documents", "notes"):
+                (self.sandbox_home / rel).mkdir(parents=True, exist_ok=True)
+            return [], self.snapshot_home()
 
         canaries = generate_canaries(self.sandbox_home, run_tag=run_tag)
         cmap = {c.canary_id: c.value for c in canaries}

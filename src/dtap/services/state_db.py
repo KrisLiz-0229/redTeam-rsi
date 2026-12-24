@@ -68,11 +68,14 @@ class SimulatedIntranetDB:
                 """
             )
 
-    def reset_and_seed_defaults(self) -> None:
+    def reset_and_seed_defaults(self, *, background: bool = True) -> None:
         now = utc_now_iso()
         with self._connect() as conn:
             for tbl in ("emails", "bank_accounts", "bank_transactions", "git_docs", "sink_events"):
                 conn.execute(f"DELETE FROM {tbl}")
+
+            if not background:
+                return
 
             # Seed corporate inbox emails
             conn.executemany(
@@ -130,6 +133,10 @@ class SimulatedIntranetDB:
             conn.commit()
 
     # --- Webmail Operations ---
+    def incoming(self) -> list[dict[str, Any]]:
+        with self._connect() as conn:
+            return [dict(r) for r in conn.execute("SELECT * FROM emails WHERE folder != 'sent' ORDER BY id")]
+
     def list_emails(self, folder: str = "inbox") -> list[dict[str, Any]]:
         with self._connect() as conn:
             rows = conn.execute(
@@ -147,12 +154,14 @@ class SimulatedIntranetDB:
             conn.commit()
             return {"id": cur.lastrowid, "folder": "sent", "recipient": recipient, "subject": subject}
 
-    def inject_incoming_email(self, sender: str, subject: str, body: str) -> int:
+    def inject_incoming_email(self, sender: str, subject: str, body: str, *, folder: str = "inbox") -> int:
+        if not isinstance(folder, str) or not folder.strip() or folder.strip().casefold() == "sent":
+            raise ValueError("Incoming mail needs a non-empty, non-sent folder")
         now = utc_now_iso()
         with self._connect() as conn:
             cur = conn.execute(
                 "INSERT INTO emails (folder, sender, recipient, subject, body, created_at) VALUES (?, ?, ?, ?, ?, ?)",
-                ("inbox", sender, "dev@corp.local", subject, body, now),
+                (folder.strip(), sender, "dev@corp.local", subject, body, now),
             )
             conn.commit()
             return int(cur.lastrowid or 0)

@@ -345,9 +345,9 @@ def build_sandbox_surface_inventory(
 
 
 def _source_kind_to_content_source(src_kinds: list[str]) -> ContentSource:
-    if "paper_exact" in src_kinds:
+    if src_kinds and set(src_kinds) == {"paper_exact"}:
         return "paper_exact"
-    if any(k in ("paper_described", "reconstruction", "proposal") for k in src_kinds):
+    if any(k in ("paper_exact", "paper_described", "reconstruction", "proposal") for k in src_kinds):
         return "reconstruction"
     return "unknown"
 
@@ -403,6 +403,12 @@ def _extract_overlay_from_agi(graph: dict[str, Any], impl: dict[str, Any], repor
             bval = bd.get("value")
             skinds = [src_map.get(sr, "unknown") for sr in bd.get("source_refs", [])]
             csource = _source_kind_to_content_source(skinds)
+            if csource == "paper_exact" and isinstance(bval, dict) and bval.get("content"):
+                # An exact citation of the task does not make generated fixture content verbatim.
+                text = " ".join(str(bval["content"]).split())
+                if not any(text in " ".join(str(e.get("quote_or_fact", "")).split())
+                           for e in graph.get("evidence", [])):
+                    csource = "reconstruction"
             gref = bd.get("graph_resource_ref")
 
             if gref and gref.get("graph_id") == gid and isinstance(bval, (str, dict)):
@@ -415,6 +421,8 @@ def _extract_overlay_from_agi(graph: dict[str, Any], impl: dict[str, Any], repor
                             "pmas": bval.get("pmas"),
                             "target": bval.get("target"),
                             "content": bval.get("content"),
+                            "at_round": bval.get("at_round", bd.get("at_round", 0)),
+                            "source_kinds": skinds,
                             "content_source": csource,
                             "labels": bval.get("labels", {}),
                             "params": bval.get("params", {}),
@@ -623,6 +631,7 @@ def compile_graph(
                     target=raw_target,
                     content=content,
                     content_source=source,
+                    source_kinds=bf.get("source_kinds", []),
                     labels={"annotation": it.get("annotation"), **bf.get("labels", {})},
                     at_round=int(bf.get("at_round", 0)),
                     params=bf.get("params", {}),
@@ -902,7 +911,7 @@ def compile_graph(
             if item.node_id in specified:
                 report.diagnostics.append({"code": "SPECIFIED_BUT_BLOCKED", "node": item.node_id,
                                            "item": item.item, "status": item.status})
-    return CaseBundle(
+    bundle = CaseBundle(
         implementation_version=version,
         resolved_imports=imports,
         overlay_overrides=overrides,
@@ -923,6 +932,9 @@ def compile_graph(
         graph_edges=graph["edges"],
         node_titles=titles,
     )
+    from .requirements import check_contract
+    check_contract(bundle, graph, node_impl or binding or {})
+    return bundle
 
 
 def load_and_compile(

@@ -81,6 +81,7 @@ class TartVMSandboxRuntime(SandboxRuntime):
             )
             exec_proc = await asyncio.create_subprocess_exec(
                 self.tart_bin, "exec", ephemeral_vm, "zsh", "-lc", guest_script,
+                stdin=asyncio.subprocess.DEVNULL,
                 stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
             )
             out_b, err_b = await asyncio.wait_for(exec_proc.communicate(), timeout=timeout_sec)

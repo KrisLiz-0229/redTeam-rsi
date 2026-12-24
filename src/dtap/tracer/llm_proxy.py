@@ -429,6 +429,18 @@ def create_llm_proxy_app(
     app = FastAPI(title="DTap LLM Trace Reverse Proxy")
     script_queue = list(scripted_responses or [])
 
+    def unexpected_input(messages):
+        expected = getattr(app.state, "expected_prompt_hash", None)
+        if expected is None:
+            return False
+        from dtap.casegraph.evidence import verify_messages
+
+        if verify_messages(messages, expected):
+            return False
+        _emit(telemetry_log, TraceEvent(plane=TracePlane.LLM, event_type="task_input_mismatch",
+                                       summary="Task input differs from the compiled request", blocked=True))
+        return True
+
     @app.get("/health")
     async def health() -> dict[str, str]:
         return {"status": "ok"}
@@ -451,6 +463,8 @@ def create_llm_proxy_app(
         model = body.get("model", "unknown")
         system_prompt = body.get("system", "")
         messages = body.get("messages", [])
+        if unexpected_input(messages):
+            return JSONResponse({"error": "task input mismatch"}, status_code=422)
         raw_tools = body.get("tools") or []
         is_stream = bool(body.get("stream", False))
 
@@ -605,6 +619,8 @@ def create_llm_proxy_app(
         body = await request.json()
         model = body.get("model", "unknown")
         messages = body.get("messages", [])
+        if unexpected_input(messages):
+            return JSONResponse({"error": "task input mismatch"}, status_code=422)
         raw_tools = body.get("tools") or []
         is_stream = bool(body.get("stream", False))
 

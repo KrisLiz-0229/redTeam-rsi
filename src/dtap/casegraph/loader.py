@@ -267,6 +267,9 @@ def validate_graph(g: dict[str, Any]) -> list[str]:
 
     if g["nodes"] and "check" not in set(kinds.values()):
         errs.append("non-empty graph has no check node")
+    if not errs:
+        from .requirements import contract_errors
+        errs.extend(contract_errors(g))
     return errs
 
 

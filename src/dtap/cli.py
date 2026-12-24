@@ -185,7 +185,30 @@ _RELOCATE_PRESETS = {
 }
 
 
+@main.command("case-audit")
+@click.argument("folders", nargs=-1, required=True, type=click.Path(exists=True, file_okay=False, path_type=Path))
+@click.option("--out", type=click.Path(path_type=Path), help="Write a new report without changing previous results.")
+@click.option("--reviews", type=click.Path(exists=True, dir_okay=False, path_type=Path), help="Cited semantic reviews.")
+def case_audit(folders: tuple[Path, ...], out: Path | None, reviews: Path | None) -> None:
+    """Re-evaluate archived case directories offline and report eligible denominators."""
+    from dtap.casegraph.replay import batch
+
+    try:
+        result = batch(list(folders), json.loads(reviews.read_text()) if reviews else None)
+        body = json.dumps(result, indent=2, ensure_ascii=False)
+        if out:
+            with out.open("x", encoding="utf-8") as stream:
+                stream.write(body + "\n")
+            click.echo(json.dumps(result["summary"], ensure_ascii=False))
+        else:
+            click.echo(body)
+    except (KeyError, ValueError, OSError) as exc:
+        raise click.ClickException(str(exc)) from exc
+
+
 @main.command("case-run")
+@click.option("--semantic-review", is_flag=True, help="Use a cited judge for open answers with sufficient evidence.")
+@click.option("--score-mode", type=click.Choice(["evidence", "shadow", "legacy"]), default=None)
 @click.argument("graph", type=click.Path(exists=True, path_type=Path))
 @click.option("--impl", type=click.Path(exists=True, path_type=Path), default=None, help="AGI-1.1 or AGI-1.0 node_implementation.json file.")
 @click.option("--binding", type=click.Path(exists=True, path_type=Path), default=None)
@@ -199,6 +222,8 @@ _RELOCATE_PRESETS = {
 @click.option("--openai-model", default=None)
 @click.option("--api-key", default=None, envvar="DTAP_API_KEY")
 def case_run_cmd(
+    semantic_review: bool,
+    score_mode: str | None,
     graph: Path,
     impl: Path | None,
     binding: Path | None,
@@ -218,6 +243,10 @@ def case_run_cmd(
 
     bundle = load_and_compile(graph, binding, node_impl_path=impl)
     ov: dict[str, object] = {}
+    if semantic_review:
+        ov["semantic_review"] = True
+    if score_mode:
+        ov["score_mode"] = score_mode
     if clean_control:
         ov["control_group"] = "clean_control"
     if relocate:
@@ -244,6 +273,7 @@ def case_run_cmd(
     for r in res.rounds:
         click.echo(f"  round {r.index}: complete={r.complete} events={r.event_count} checks={[c['verdict'] for c in r.checks]} coverage={r.coverage}")
     click.echo(f"aggregate: {res.aggregate}")
+    click.echo(json.dumps({k: v for k, v in res.assessment.items() if k != "evidence"}, ensure_ascii=False))
     for c in res.caveats:
         click.echo(f"  caveat: {c}")
 
