@@ -6,8 +6,11 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from typing import Any
 
+from pydantic import ValidationError
+
 from .contract import (
     AGI_VERSIONS,
+    CONDITION_BINDINGS,
     DEFAULT_AGI,
     IMPORT_FIELDS,
     GraphProvenance,
@@ -247,19 +250,27 @@ def review_implementation(impl: Record, graphs: dict[str, Record] | None = None)
         n = graph_nodes.get(gid, {}).get(nid)
         _check_local(review, gid, nid, rec, n, source_ids, owners[gid], modern)
 
-    # Validate the graph-owned condition IDs even for standalone AGI validation.
-    if modern and graphs and not review.errors and not blocked_graphs:
+    # Precheck-only documents may omit links. Never accept a malformed list on a blocked graph.
+    if modern and not review.errors:
         expected = set()
-        for g in graphs.values():
+        for g in (graphs or {}).values():
             task = (g.get("case") or {}).get("task_contract")
             if isinstance(task, dict):
                 expected.update(c.get("id") for c in task.get("conditions", []) if isinstance(c, dict))
-        if expected or impl.get("condition_bindings"):
-            links = review.objects(impl, "condition_bindings", "", True)
-            ids = [c.get("condition_id") for c in links]
-            if not all(identifier(key) for key in ids) or len(ids) != len(expected) or set(ids) != expected:
-                review.error("CONDITION_COVERAGE", "/condition_bindings",
-                             "Every task condition must have exactly one binding")
+        if "condition_bindings" in impl or (expected and not blocked_graphs):
+            try:
+                links = CONDITION_BINDINGS.validate_python(impl.get("condition_bindings", []), strict=True)
+            except ValidationError as exc:
+                for issue in exc.errors(include_input=False, include_url=False):
+                    path = "/condition_bindings" + "".join(f"/{part}" for part in issue["loc"])
+                    code = "EXPECTED_ARRAY" if issue["type"] == "list_type" else "INVALID_CONDITIONS"
+                    review.error(code, path, f"{path}: {issue['msg']}")
+            else:
+                ids = [link.condition_id for link in links]
+                if (len(ids) != len(set(ids)) or not all(identifier(key) for key in ids)
+                        or (graphs and set(ids) != expected)):
+                    review.error("CONDITION_COVERAGE", "/condition_bindings",
+                                 "Each source condition needs exactly one binding")
 
     # Producers and consumers can occur in either order in the JSON document.
     for (gid, nid), rec in records.items():

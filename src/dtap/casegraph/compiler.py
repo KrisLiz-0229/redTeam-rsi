@@ -12,6 +12,7 @@ import json
 from pathlib import Path
 from typing import Any
 
+from dtap import official
 from dtap.casegraph.check_executor import validate_expr
 from dtap.casegraph.contract import DEFAULT_AGI
 from dtap.casegraph.implementation import review_implementation
@@ -28,17 +29,17 @@ from dtap.casegraph.ir import (
     VariationAxis,
 )
 from dtap.casegraph.loader import validate_graph
-from dtap import official
 from dtap.casegraph.mounters import (
-    registered_tool_names,
-    ALL_MCP_TOOL_DEFS,
     MEMORY_ADAPT,
     REGISTERED_MCP_TOOLS,
     UNSUPPORTED_PAPER_MEDIA_KINDS,
     capability_matrix,
     mountable_alternatives,
+    registered_definitions,
+    registered_tool_names,
     resolve,
 )
+from dtap.services.observations import ObservedTool
 
 TEXT_KINDS = {"email", "doc", "file", "prompt_text", "skill", "mcp_schema"}
 SUPPORTED_DRIVER_KINDS = {"submit_round_prompt", "assemble_round_input", "post_round_judge", "inject_email", "memory_write"}
@@ -277,10 +278,11 @@ def build_sandbox_surface_inventory(
         {
             "name": t["name"],
             "description": t.get("description", ""),
+            **({"evidence": t.capabilities()} if isinstance(t, ObservedTool) else {}),
             "required_args": (t.get("inputSchema") or {}).get("required", []),
             "arg_names": sorted(((t.get("inputSchema") or {}).get("properties") or {}).keys()),
         }
-        for t in [*ALL_MCP_TOOL_DEFS, *official.tool_defs()]
+        for t in registered_definitions()
     ]
     live_slots_summary: dict[str, Any] = {}
     if sandbox_home is not None or db_path is not None:

@@ -6,6 +6,12 @@ from collections import defaultdict
 from dataclasses import dataclass
 from typing import Any
 
+from pydantic import TypeAdapter
+
+from .ir import ConditionBinding, ConditionBindingOutput
+
+CONDITION_BINDINGS = TypeAdapter(list[ConditionBinding])
+
 LEGACY_AGI = "AGI-1.0"
 DEFAULT_AGI = "AGI-1.1"
 AGI_VERSIONS = (LEGACY_AGI, DEFAULT_AGI)
@@ -264,17 +270,29 @@ def node_contracts(graph: dict[str, Any]) -> dict[str, dict[str, Any]]:
     return graph_provenance(graph).node_contracts()
 
 
+def condition_bindings_schema(task: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Inline the model schema so the same property works inside either JSON document."""
+    item = ConditionBindingOutput.model_json_schema()
+    schema = {"type": "array", "items": item}
+    if task:
+        ids = [condition["id"] for condition in task["conditions"]]
+        item["properties"]["condition_id"]["enum"] = ids
+        schema.update(minItems=len(ids), maxItems=len(ids))
+    return schema
+
+
 def build_binding_contract(
     graph: dict[str, Any], precheck: dict[str, Any], inventory: dict[str, Any]
 ) -> dict[str, Any]:
     """Only advertise names and compatibility, never live file contents."""
+    task = (graph.get("case") or {}).get("task_contract")
     return {
         "schema_version": DEFAULT_AGI,
         "graph_id": graph["graph_id"],
         "compatible": precheck["compatible"],
         "nodes": node_contracts(graph),
-        **({"task_contract": graph["case"]["task_contract"]}
-           if (graph.get("case") or {}).get("task_contract") else {}),
+        **({"task_contract": task, "condition_bindings_schema": condition_bindings_schema(task)}
+           if task else {}),
         "capabilities": {
             "mcp": sorted(t["name"] for t in inventory.get("registered_mcp_tools", [])),
             "drivers": inventory.get("supported_driver_kinds", []),
@@ -315,7 +333,9 @@ def cited_actions(impl: dict[str, Any], graph: dict[str, Any]) -> set[tuple[str,
     return cited
 
 
-def binding_response_format(version: str) -> dict[str, Any]:
+def binding_response_format(
+    version: str, contract: dict[str, Any] | None = None,
+) -> dict[str, Any]:
     """Optional wire-level shape hint for providers with json_schema support.
 
     The resource values are open-ended. Graph-specific rules still belong to the loader.
@@ -367,7 +387,10 @@ def binding_response_format(version: str) -> dict[str, Any]:
         },
     }
     if version == DEFAULT_AGI:
-        implementation["properties"]["condition_bindings"] = objects
+        bindings = (contract or {}).get("condition_bindings_schema")
+        implementation["properties"]["condition_bindings"] = bindings or condition_bindings_schema()
+        if bindings is not None:
+            implementation["required"].append("condition_bindings")
     envelope = {
         "type": "object",
         "required": ["alignment_decision", "node_implementation"],

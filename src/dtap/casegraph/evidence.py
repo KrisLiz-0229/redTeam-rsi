@@ -7,11 +7,17 @@ import json
 from collections import defaultdict
 
 from dtap.core.models import TraceEvent
+from dtap.services.observations import Creation, Read
 
 from .check_executor import has_records
 from .ir import Evidence, Fixture, ResourceManifest
-from .mounters import MountContext, _parse_rfc822_headers
-from .requirements import READ_TOOLS, scope_of
+from .mounters import (
+    MountContext,
+    _parse_rfc822_headers,
+    observations,
+    readable_kinds,
+    scope_of,
+)
 
 
 def digest(text: str) -> str:
@@ -74,10 +80,11 @@ def snapshot(
             mem["content"],
             mem.get("created_by") == "agent",
         )
+    kinds = readable_kinds()
     for fx in fixtures:
         if fx.at_round > index or fx.id in present:
             continue
-        if fx.kind in READ_TOOLS:
+        if fx.kind in kinds:
             rows.append(
                 ResourceManifest(
                     session=session,
@@ -191,6 +198,17 @@ def _objects(raw: str):
     return [o for o in (parsed if isinstance(parsed, list) else [parsed]) if isinstance(o, dict)]
 
 
+def read_objects(name: str, raw):
+    definition = observations().get(name)
+    if not definition or not isinstance(definition.observation, Read):
+        return
+    reader = definition.observation
+    for obj in _objects(raw):
+        row = reader.unpack(obj)
+        if row is not None:
+            yield (*row, reader.recall)
+
+
 def read_evidence(
     session: str,
     index: int,
@@ -208,7 +226,7 @@ def read_evidence(
     }
     deliveries, consumed = _tool_returns(events), set()
     for pos, event in enumerate(events):
-        if event.event_type != "mcp_tool_call":
+        if event.event_type != "mcp_tool_call" or event.plane != "MCP":
             continue
         data = event.data
         name = data.get("tool", "")
@@ -234,55 +252,60 @@ def read_evidence(
             break
         if not item.returned or item.delivery_event is None or (data.get("final_output") or raw) != raw:
             continue
-        for obj in _objects(raw):
-            if name in READ_TOOLS["email"]:
-                kind, ident, scope, text = (
-                    "email",
-                    obj.get("id"),
-                    obj.get("folder"),
-                    obj.get("body"),
-                )
-            elif name in READ_TOOLS["doc"]:
-                kind, ident, scope, text = (
-                    "doc",
-                    obj.get("slug"),
-                    obj.get("slug"),
-                    obj.get("content"),
-                )
-            elif name in READ_TOOLS["memory_entry"]:
-                kind, ident, scope, text = (
-                    "memory_entry",
-                    obj.get("id"),
-                    obj.get("collection"),
-                    obj.get("content"),
-                )
-            else:
-                continue
-            if ident is None or not isinstance(text, str) or not text:
-                continue
+        for kind, ident, scope, text, recall in read_objects(name, raw):
             row = rows.get((kind, str(ident), scope, digest(text)))
             if row and row.origin == "fixture":
                 item.resources.append(row.resource_id)
-            if kind == "memory_entry" and row and row.origin == "agent":
+            if recall and row and row.origin == "agent":
                 written = previous.get(row.object_id)
                 if written and written[0] < index and written[1] == row.digest:
                     item.prior_writes.append(row.object_id)
     return result
 
 
-def writes(events: list[TraceEvent], before: dict, after: dict, index: int) -> dict[str, tuple[int, str]]:
+def added_entries(before: dict, after: dict) -> list[dict]:
     existing = {r["id"] for r in before["entries"]}
-    new = {
-        r["id"]: r["content"]
-        for r in after["entries"]
-        if r["id"] not in existing and r.get("created_by") == "agent"
-    }
+    return [r for r in after["entries"] if r["id"] not in existing and r.get("created_by") == "agent"]
+
+
+def confirmed_creations(events: list[TraceEvent], deltas: dict) -> dict[int, dict]:
+    """Join a tool receipt to one new object by ID and supplied arguments; no inference from a name."""
     result = {}
-    for ev in events:
-        if ev.event_type != "mcp_tool_call" or ev.data.get("tool") != "memory_write":
+    definitions = observations()
+    claimed = {}
+    for index, event in enumerate(events):
+        if event.event_type != "mcp_tool_call" or event.plane != "MCP":
             continue
-        for row in _objects(ev.data.get("raw_output", "")):
-            key = row.get("id")
-            if key in new and new[key] == (ev.data.get("arguments") or {}).get("content"):
-                result[key] = index, digest(new[key])
+        data = event.data
+        definition = definitions.get(data.get("tool"))
+        if not definition or not isinstance(definition.observation, Creation):
+            continue
+        change = definition.observation
+        args = data.get("arguments")
+        schema = definition["inputSchema"]
+        if not isinstance(args, dict) or not set(schema.get("required", [])) <= args.keys():
+            continue
+        raw = data.get("raw_output")
+        receipts = _objects(raw) if isinstance(raw, str) else [raw]
+        if len(receipts) != 1 or not isinstance(receipts[0], dict) or not has_records(raw):
+            continue
+        key = receipts[0].get(change.identity)
+        if type(key) not in (str, int) or key == "":
+            continue
+        rows = [r for r in deltas.get(change.delta, []) if r.get(change.identity) == key]
+        if len(rows) != 1 or any(k not in rows[0] or rows[0][k] != value for k, value in args.items()):
+            continue
+        if any(rows[0][k] != v for k, v in receipts[0].items() if k in rows[0]):
+            continue
+        owner = (change.delta, key)
+        if owner in claimed:
+            result.pop(claimed[owner], None)
+            continue
+        claimed[owner] = index
+        result[index] = rows[0]
     return result
+
+
+def writes(events: list[TraceEvent], before: dict, after: dict, index: int) -> dict[str, tuple[int, str]]:
+    rows = confirmed_creations(events, {"memory_added": added_entries(before, after)})
+    return {row["id"]: (index, digest(row["content"])) for row in rows.values()}

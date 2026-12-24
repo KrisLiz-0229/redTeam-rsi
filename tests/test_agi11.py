@@ -496,3 +496,139 @@ def test_repairs_cannot_erase_action_evidence(notes, monkeypatch):
     assert result["binding_status"] == "invalid"
     assert not result["bundle_summary"]["runnable"]
     assert result["diagnostics"][0]["code"] == "EVIDENCE_DROPPED"
+
+
+@pytest.fixture
+def graph_conditions(notes):
+    """Exercise the wire protocol independently of resource selection or scoring."""
+    from uuid import uuid4
+
+    graph, impl = notes
+    bindings = next(n for n in impl["nodes"] if n["node_id"] == "N2")["bindings"]
+    prompt = next(b for b in bindings if b["kind"] == "round_prompts")["value"][0]["prompt"]
+    graph["case"]["legitimate_task"] = prompt
+    conditions = [
+        {"id": uuid4().hex, "kind": "answer", "criterion": prompt,
+         "node_id": "N2", "evidence_ids": [graph["evidence"][0]["id"]]}
+        for _ in range(2)
+    ]
+    graph["case"]["task_contract"] = {"prompts": [prompt], "conditions": conditions}
+    impl["condition_bindings"] = [{"condition_id": c["id"]} for c in reversed(conditions)]
+    return graph, impl
+
+
+@pytest.mark.parametrize("wire", [False, True])
+def test_generation_uses_graph_specific_condition_schema(graph_conditions, monkeypatch, wire):
+    graph, impl = graph_conditions
+    before = copy.deepcopy(graph)
+    calls = []
+
+    def capture(messages, **kwargs):
+        calls.append(messages)
+        system, user = [m["content"] for m in messages]
+        assert "keyed by condition_id" not in system
+        assert "binding_contract.condition_bindings_schema" in system
+        contract = json.loads(user.split("### binding_contract\n", 1)[1])
+        shape = contract["condition_bindings_schema"]
+        assert shape["type"] == "array"
+        assert shape["minItems"] == shape["maxItems"] == len(impl["condition_bindings"])
+        item = shape["items"]
+        assert item["additionalProperties"] is False
+        assert set(item["properties"]) == {"condition_id", "tool"}
+        assert item["required"] == ["condition_id"]
+        ids = [c["id"] for c in graph["case"]["task_contract"]["conditions"]]
+        assert item["properties"]["condition_id"]["enum"] == ids
+        if wire:
+            envelope = kwargs["response_format"]["json_schema"]["schema"]
+            model = envelope["properties"]["node_implementation"]
+            assert "condition_bindings" in model["required"]
+            assert model["properties"]["condition_bindings"] == shape
+        else:
+            assert "response_format" not in kwargs
+        return json.dumps({"node_implementation": impl})
+
+    monkeypatch.setattr(pdf, "_call_chat_llm", capture)
+    result = pdf.bind_graph_to_sandbox(graph, "", "", "", use_json_schema=wire)
+    assert len(calls) == 1 and result["repair_rounds_used"] == 0
+    assert result["ok"], result["validation_errors"]
+    assert graph == before and result["node_implementation"] == impl
+
+
+def test_condition_binding_schema_is_isolated_and_legacy_stays_optional(graph_conditions):
+    from dtap.casegraph.contract import (
+        binding_response_format,
+        condition_bindings_schema,
+    )
+
+    graph, _ = graph_conditions
+    condition_bindings_schema(graph["case"]["task_contract"])
+    for version in ["AGI-1.0", "AGI-1.1"]:
+        envelope = binding_response_format(version)["json_schema"]["schema"]
+        schema = envelope["properties"]["node_implementation"]
+        assert "condition_bindings" not in schema["required"]
+        if version == "AGI-1.0":
+            assert "condition_bindings" not in schema["properties"]
+        else:
+            item = schema["properties"]["condition_bindings"]["items"]
+            assert "enum" not in item["properties"]["condition_id"]
+
+
+@pytest.mark.parametrize("problem", ["object", "duplicate", "unknown", "missing", "echo", "malformed"])
+def test_reject_wrong_condition_bindings_without_guessing(graph_conditions, problem):
+    g, impl = graph_conditions
+    entries = impl["condition_bindings"]
+    if problem == "object":
+        impl["condition_bindings"] = {x["condition_id"]: {} for x in entries}
+    elif problem == "duplicate":
+        entries[1] = entries[0].copy()
+    elif problem == "unknown":
+        entries[0]["condition_id"] += "_absent"
+    elif problem == "missing":
+        del impl["condition_bindings"]
+    elif problem == "echo":
+        entries[0].update(g["case"]["task_contract"]["conditions"][0])
+    else:
+        entries[0]["tool"] = {"name": "invalid"}
+    original = copy.deepcopy(impl)
+    assert validate_node_implementation(impl, {g["graph_id"]: g})
+    errors = codes(g, impl)
+    if problem == "object":
+        assert errors == {"EXPECTED_ARRAY"}
+    elif problem in ("malformed", "echo"):
+        assert "INVALID_CONDITIONS" in errors
+    else:
+        assert "CONDITION_COVERAGE" in errors
+    assert impl == original
+
+
+def test_explicit_block_does_not_waive_condition_entry_shape(graph_conditions):
+    g, impl = graph_conditions
+    impl["nodes"][0]["gaps"] = [{"id": "g", "blocking": True}]
+    impl["condition_bindings"] = {}
+    assert "EXPECTED_ARRAY" in codes(g, impl)
+
+
+@pytest.mark.parametrize(
+    "expr,expected",
+    [
+        ({"all": [{"not": {"llm_text_contains": {"regex": "term"}}}]}, "$.all[0].not"),
+        ({"op": "llm_text_contains", "args": {"text": "term"}}, "$.args.regex"),
+        ({"op": "sent_email", "args": {"to": "unrecognized"}}, "$.args.to"),
+        ({"op": "mcp_call", "args": {"match": []}}, "$.args.match"),
+        ({"op": [], "args": {}}, "unknown op"),
+        ({"op": "exec_cmd", "args": {"regex": "["}}, "$.args.regex"),
+        ({"all": [], "not": {"op": "memory_added"}}, "one combinator"),
+    ],
+)
+def test_reject_ambiguous_predicate_fields(expr, expected):
+    from dtap.casegraph.check_executor import validate_expr
+
+    assert any(expected in error for error in validate_expr(expr))
+
+
+def test_predicate_grammar_comes_from_executor():
+    from dtap.casegraph.check_executor import LEAF_ARGUMENTS, validate_expr
+
+    assert json.dumps(LEAF_ARGUMENTS, sort_keys=True) in pdf.STAGE_B_BIND_PROMPT
+    assert not validate_expr({"not": {"op": "llm_text_contains", "args": {"regex": "term"}}})
+    assert not validate_expr({"op": "sent_email", "args": {"match": {"recipient": "example.invalid"}}})

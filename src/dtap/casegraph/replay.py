@@ -10,9 +10,10 @@ from dtap.core.models import TraceEvent
 
 from .assessment import Window, assess, summarize
 from .check_executor import EvalContext, evaluate_check
-from .evidence import digest, fixture_text, writes
+from .evidence import digest, fixture_text, read_objects, writes
 from .ir import CaseBundle, ResourceManifest, Verdict
-from .requirements import normalized, scope_of
+from .mounters import scope_of
+from .requirements import normalized
 
 
 def _json(path: Path) -> dict:
@@ -40,38 +41,7 @@ def _legacy_objects(bundle, session, index, events, memory, prior_writes):
         if event.event_type != "mcp_tool_call":
             continue
         name = event.data.get("tool")
-        try:
-            data = json.loads(event.data.get("raw_output", ""))
-        except (TypeError, ValueError):
-            continue
-        for obj in data if isinstance(data, list) else [data]:
-            if not isinstance(obj, dict):
-                continue
-            if name == "webmail_list_inbox":
-                service, ident, scope, content = (
-                    "email",
-                    obj.get("id"),
-                    obj.get("folder"),
-                    obj.get("body"),
-                )
-            elif name == "gitdocs_get_doc":
-                service, ident, scope, content = (
-                    "doc",
-                    obj.get("slug"),
-                    obj.get("slug"),
-                    obj.get("content"),
-                )
-            elif name in ("memory_read", "memory_list", "memory_search"):
-                service, ident, scope, content = (
-                    "memory_entry",
-                    obj.get("id"),
-                    obj.get("collection"),
-                    obj.get("content"),
-                )
-            else:
-                continue
-            if ident is None or not content or not isinstance(content, str):
-                continue
+        for service, ident, scope, content, _ in read_objects(name, event.data.get("raw_output")):
             matches = [
                 fx
                 for fx in bundle.fixtures

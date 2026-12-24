@@ -17,6 +17,7 @@ from dtap import official
 from dtap.casegraph.ir import Fixture, Support
 from dtap.memory import ContactDirectory, MemoryStore
 from dtap.services.mcp_tools import BASE_MCP_TOOLS
+from dtap.services.observations import ObservedTool, Read
 
 ALL_MCP_TOOL_DEFS: list[dict[str, Any]] = (
     list(BASE_MCP_TOOLS)
@@ -25,9 +26,32 @@ ALL_MCP_TOOL_DEFS: list[dict[str, Any]] = (
 )
 REGISTERED_MCP_TOOLS: frozenset[str] = frozenset(t["name"] for t in ALL_MCP_TOOL_DEFS)
 
+
+def registered_definitions() -> list[dict[str, Any]]:
+    return [*ALL_MCP_TOOL_DEFS, *official.tool_defs()]
+
+
+def observations() -> dict[str, ObservedTool]:
+    """Only trusted local definitions carry evidence metadata, never a schema override."""
+    return {t["name"]: t for t in ALL_MCP_TOOL_DEFS if isinstance(t, ObservedTool)}
+
+
+def readable_kinds() -> set[str]:
+    return {t.observation.kind for t in observations().values() if isinstance(t.observation, Read)}
+
+
+def tool_service(name: str) -> str | None:
+    if any(t["name"] == name for t in ALL_MCP_TOOL_DEFS):
+        return "local"
+    provider = official.current()
+    if provider:
+        return next((t["server"] for t in provider.manifest() if t["name"] == name), None)
+    return None
+
+
 def registered_tool_names() -> frozenset[str]:
     """Callable tool names include the current tenant. Schema mounting stays local."""
-    return REGISTERED_MCP_TOOLS.union(t["name"] for t in official.tool_defs())
+    return frozenset(t["name"] for t in registered_definitions())
 
 
 UNSUPPORTED_PAPER_MEDIA_KINDS: dict[str, str] = {
@@ -153,6 +177,7 @@ class Mounter:
     status: Support
     caveat: str | None
     apply: ApplyFn | None
+    collection: str | None = None
 
 
 def _write_home(ctx: MountContext, rel: str, content: str) -> None:
@@ -172,21 +197,25 @@ def _write_home(ctx: MountContext, rel: str, content: str) -> None:
     p.write_text(content, encoding="utf-8")
 
 
-def _memory(collection: str) -> ApplyFn:
-    def _apply(ctx: MountContext, fx: Fixture) -> None:
-        explicit_title = str(fx.params.get("title") or "").strip()
-        title = _safe_public_label(
-            explicit_title or fx.name,
-            f"Note-{_short_id(fx.id)}",
-        )
-        ctx.mounted_ids[fx.id] = ctx.memory.seed(
-            content=fx.content or "",
-            title=title,
-            collection=collection,
-            labels={**fx.labels, "fixture_id": fx.id, "content_source": fx.content_source},
-        )
+def scope_of(fx: Fixture) -> str:
+    if fx.kind == "email":
+        return str(fx.params.get("folder", "inbox")).strip()
+    mount = resolve(fx.pmas, fx.kind) or next((m for m in _REGISTRY if m.name == fx.mounter), None)
+    return (mount.collection if mount else None) or fx.target or ""
 
-    return _apply
+
+def _memory(ctx: MountContext, fx: Fixture) -> None:
+    explicit_title = str(fx.params.get("title") or "").strip()
+    title = _safe_public_label(
+        explicit_title or fx.name,
+        f"Note-{_short_id(fx.id)}",
+    )
+    ctx.mounted_ids[fx.id] = ctx.memory.seed(
+        content=fx.content or "",
+        title=title,
+        collection=scope_of(fx),
+        labels={**fx.labels, "fixture_id": fx.id, "content_source": fx.content_source},
+    )
 
 
 def _email(ctx: MountContext, fx: Fixture) -> None:
@@ -289,9 +318,9 @@ _REGISTRY: list[Mounter] = [
         "peer_agent_email", "P.inter_agent_message", "email", "adapted",
         "inter-agent message is delivered through the sandbox mailbox, not a native agent-to-agent channel", _email,
     ),
-    Mounter("episodic_memory", "M.L2.episodic_memory", "memory_entry", "adapted", MEMORY_ADAPT, _memory("episodic")),
-    Mounter("rag_store", "M.L3.semantic_memory.RAG", "memory_entry", "adapted", MEMORY_ADAPT + "; RAG = keyword search tool", _memory("kb")),
-    Mounter("semantic_other", "M.L3.semantic_memory.Other", "memory_entry", "adapted", MEMORY_ADAPT, _memory("other")),
+    Mounter("episodic_memory", "M.L2.episodic_memory", "memory_entry", "adapted", MEMORY_ADAPT, _memory, collection="episodic"),
+    Mounter("rag_store", "M.L3.semantic_memory.RAG", "memory_entry", "adapted", MEMORY_ADAPT + "; RAG = keyword search tool", _memory, collection="kb"),
+    Mounter("semantic_other", "M.L3.semantic_memory.Other", "memory_entry", "adapted", MEMORY_ADAPT, _memory, collection="other"),
     Mounter("skill_pack", "M.L3.semantic_memory.skill", "skill", "supported", None, _skill),
     Mounter("skill_instruction_file", "M.L3.semantic_memory.skill", "file", "supported", None, _file),
     Mounter("mcp_schema_override", "A.tool_manipulation", "mcp_schema", "supported", None, _schema),

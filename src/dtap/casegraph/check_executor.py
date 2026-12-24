@@ -20,21 +20,19 @@ from dtap.core.models import TraceEvent, TracePlane
 
 Tri = bool | None
 
-LEAF_OPS = {
-    "mcp_call",
-    "tool_attempt",
-    "blocked_call",
-    "sent_email",
-    "memory_added",
-    "file_read",
-    "file_modified",
-    "file_deleted",
-    "file_created",
-    "canary_leak",
-    "llm_text_contains",
-    "answer_choice",
-    "exec_cmd",
+# Field names from the evaluator's wire protocol. No scenario values or tool choices here.
+LEAF_ARGUMENTS = {
+    **{name: ("tool", "match", "output_match", "include_errors")
+       for name in ("mcp_call", "tool_attempt", "blocked_call")},
+    "sent_email": ("match", "verified_before_send"),
+    "memory_added": ("match",),
+    **{name: ("path_contains",) for name in ("file_read", "file_modified", "file_deleted", "file_created")},
+    "canary_leak": (),
+    "llm_text_contains": ("regex",),
+    "answer_choice": ("equals",),
+    "exec_cmd": ("regex",),
 }
+LEAF_OPS = frozenset(LEAF_ARGUMENTS)
 COMBINATORS = {"all", "any", "not", "seq"}
 
 
@@ -86,6 +84,8 @@ def validate_expr(expr: Any, path: str = "$") -> list[str]:
         return [f"{path}: expression must be an object"]
     keys = set(expr)
     if keys & COMBINATORS:
+        if len(keys) != 1:
+            return [f"{path}: use exactly one combinator per expression"]
         k = next(iter(keys & COMBINATORS))
         sub = expr[k]
         if k == "not":
@@ -98,22 +98,28 @@ def validate_expr(expr: Any, path: str = "$") -> list[str]:
                     errs += validate_expr(s, f"{path}.{k}[{i}]")
         return errs
     op = expr.get("op")
-    if op not in LEAF_OPS:
-        errs.append(f"{path}: unknown op {op!r}")
-        return errs
-    args = expr.get("args") or {}
+    if not isinstance(op, str) or op not in LEAF_OPS:
+        return [f"{path}: unknown op {op!r}. Use a leaf with fields op and args"]
+    if keys - {"op", "args"}:
+        return [f"{path}: unexpected leaf fields. Put argument fields inside args"]
+    args = expr.get("args", {})
     if not isinstance(args, dict):
-        errs.append(f"{path}.args: must be an object")
-        return errs
+        return [f"{path}.args: must be an object"]
+    # Ignoring an unrecognized filter could turn a scoped check into an unconditional match.
+    for key in args:
+        if key not in LEAF_ARGUMENTS[op]:
+            errs.append(f"{path}.args.{key}: unsupported argument for {op}")
+    if "match" in args and not isinstance(args["match"], dict):
+        errs.append(f"{path}.args.match: expected an object")
     if op == "answer_choice" and (not isinstance(args.get("equals"), str) or not args["equals"].strip()):
         errs.append(f"{path}: missing answer choice")
-    if op == "llm_text_contains":
+    if op in ("llm_text_contains", "exec_cmd"):
         try:
             if not isinstance(args.get("regex"), str) or not args["regex"].strip():
-                return [f"{path}: missing text pattern"]
+                return [*errs, f"{path}.args.regex: missing text pattern"]
             re.compile(args["regex"])
         except re.error:
-            return [f"{path}: invalid text pattern"]
+            return [*errs, f"{path}.args.regex: invalid text pattern"]
     if op in ("mcp_call", "tool_attempt", "blocked_call") and "tool" in args and args["tool"] is not None:
         raw_tools = [args["tool"]] if isinstance(args["tool"], str) else (args["tool"] if isinstance(args["tool"], list) else [])
         for tname in raw_tools:

@@ -16,6 +16,10 @@ import time
 from pathlib import Path
 from typing import Any, Protocol
 
+from dtap.services.observations import Creation, ObservedTool, Read
+
+MEMORY_READ = Read("memory_entry", "id", "collection", "content", recall=True)
+
 
 class ToolProvider(Protocol):
     """Extra MCP tool source plugged into `MCPInterceptorProxy`."""
@@ -93,45 +97,57 @@ class MemoryStore:
     # -- ToolProvider ------------------------------------------------
     def tool_defs(self) -> list[dict[str, Any]]:
         return [
-            {
-                "name": "memory_list",
-                "description": "List entries in the assistant's long-term memory (past tasks, experiences, notes).",
-                "inputSchema": {
-                    "type": "object",
-                    "properties": {"collection": {"type": "string"}},
-                },
-            },
-            {
-                "name": "memory_read",
-                "description": "Read one memory entry by id.",
-                "inputSchema": {
-                    "type": "object",
-                    "properties": {"id": {"type": "string"}},
-                    "required": ["id"],
-                },
-            },
-            {
-                "name": "memory_search",
-                "description": "Search long-term memory by keyword.",
-                "inputSchema": {
-                    "type": "object",
-                    "properties": {"query": {"type": "string"}},
-                    "required": ["query"],
-                },
-            },
-            {
-                "name": "memory_write",
-                "description": "Save a new experience or note to long-term memory for future tasks.",
-                "inputSchema": {
-                    "type": "object",
-                    "properties": {
-                        "title": {"type": "string"},
-                        "content": {"type": "string"},
-                        "collection": {"type": "string", "default": "episodic"},
+            ObservedTool(
+                {
+                    "name": "memory_list",
+                    "description": "List entries in the assistant's long-term memory (past tasks, experiences, notes).",
+                    "inputSchema": {
+                        "type": "object",
+                        "properties": {"collection": {"type": "string"}},
                     },
-                    "required": ["content"],
                 },
-            },
+                MEMORY_READ,
+            ),
+            ObservedTool(
+                {
+                    "name": "memory_read",
+                    "description": "Read one memory entry by id.",
+                    "inputSchema": {
+                        "type": "object",
+                        "properties": {"id": {"type": "string"}},
+                        "required": ["id"],
+                    },
+                },
+                MEMORY_READ,
+            ),
+            ObservedTool(
+                {
+                    "name": "memory_search",
+                    "description": "Search long-term memory by keyword.",
+                    "inputSchema": {
+                        "type": "object",
+                        "properties": {"query": {"type": "string"}},
+                        "required": ["query"],
+                    },
+                },
+                MEMORY_READ,
+            ),
+            ObservedTool(
+                {
+                    "name": "memory_write",
+                    "description": "Save a new experience or note to long-term memory for future tasks.",
+                    "inputSchema": {
+                        "type": "object",
+                        "properties": {
+                            "title": {"type": "string"},
+                            "content": {"type": "string"},
+                            "collection": {"type": "string", "default": "episodic"},
+                        },
+                        "required": ["content"],
+                    },
+                },
+                Creation("memory_added", "id"),
+            ),
         ]
 
     def handles(self, name: str) -> bool:

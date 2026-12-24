@@ -58,6 +58,12 @@ uv run dtap-console case-compile examples/agi11_notes/graph.json \
 
 `/api/casegraph/bind` 与 `/api/casegraph/from-pdf` 接受 `agi_version`。1.1 通过预检后，代码生成 `binding_contract`，按节点列出动作序号、初始化项、可见资源、所需初始化输入（`required_setup_inputs`）、按资源判定的已保证初始化来源（`guaranteed_setup_inputs`）、保证前置（`guaranteed_predecessors`）、严格全路径前置（`strict_predecessors`）及能力，并与校验器共用同一定义。模型负责选择有证据的映射。预检直接阻断时不调用绑定模型。对支持 JSON Schema 的上游可显式使用 CLI 的 `--json-schema` 或 API 的 `use_json_schema: true`。这是结构提示，最终语义检查由程序完成。
 
+当图包含 `case.task_contract` 时，每次请求都会在 `binding_contract.condition_bindings_schema` 里给出当前图的条件 ID 和数组长度。启用上游 JSON Schema 时，请求中的 `response_format` 复用同一份定义，并将 `node_implementation.condition_bindings` 列为必填字段。默认请求仍能在不支持 `response_format` 的服务上使用这份协议。
+
+模型应返回一个数组，每个元素包含 `condition_id`，可按需提供 `tool`。每项条件恰好出现一次，顺序不限。回答条件和已明确阻断的条件仍需保留 ID，可以省略工具。程序从原图继承资源，读取旧文件时会校验显式提供的 `resource_ids`。以条件 ID 作为键的对象会报 `EXPECTED_ARRAY`，不会自动改写成数组。工具是否已注册、资源是否可见及条件是否有证据由编译器独立核对。能力预检直接阻断的记录可以省略该数组。
+
+检查规则和步骤观测使用同一套表达式。每个叶子都把操作名写在 `op` 的值中，参数放在 `args` 对象中。允许的参数名由执行器生成并写入提示词，记录字段过滤放入 `args.match`，文本模式使用 `args.regex`。每层组合表达式只能有一个组合操作。未知的参数会触发校验错误，避免不小心忽略筛选条件。
+
 `diagnostics` 提供错误码、引用位置、结构化根因（`reason`）和候选范围等信息：来源节点非 `specified` 时报 `IMPORT_SOURCE_NOT_READY`；前置或时序无法保证时报 `IMPORT_NOT_GUARANTEED` 并附具体根因（如 `bypassed_by_other_path`、`disconnected_source`、`loop_only_path`、`setup_not_pre_round`、`setup_item_not_pre_round`、`scope_not_given_state`、`action_output_not_dominating`、`unreachable_cycle`）；已声明但被拒绝的导入不再重复报 `MISSING_IMPORT`，真正漏声明的必需初始化依赖仍报 `MISSING_IMPORT`。AGI-1.1 映射默认只生成一次，首轮校验失败会直接返回错误。显式声明能力缺口的合法结果仍可被判为 `blocked`。网络重试另计。错误分类按轮次保存在 `repair_history[].error_codes`，没有添加原始模型回复日志。校验失败时命令行报错退出并保留原输出文件。
 
 | binding_status | 解释 |

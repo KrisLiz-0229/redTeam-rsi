@@ -480,7 +480,7 @@ async def run_case(
             index=spec.index, prompt=spec.prompt, t_start_ms=w["t0"], t_end_ms=w["t1"], event_count=len(ev),
             returncode=w["res"].returncode, complete=complete,
             memory_added=[
-                {k: e[k] for k in ("id", "collection", "content", "created_by")}
+                {k: e[k] for k in ("id", "collection", "content", "created_by", "title") if k in e}
                 for e in w["after_mem"]["entries"]
                 if e["id"] not in {x["id"] for x in w["before_mem"]["entries"]}
             ],

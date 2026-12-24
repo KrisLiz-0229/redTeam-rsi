@@ -4,21 +4,13 @@ from __future__ import annotations
 
 from typing import Any
 
-from pydantic import TypeAdapter, ValidationError
+from pydantic import ValidationError
 
-from .ir import BindingItem, CaseBundle, ConditionBinding, Fixture, TaskContract
-from .mounters import registered_tool_names
+from dtap.services.observations import Creation, Read
 
-READ_TOOLS = {
-    "email": {"webmail_list_inbox"},
-    "doc": {"gitdocs_get_doc"},
-    "memory_entry": {"memory_read", "memory_list", "memory_search"},
-}
-COLLECTIONS = {
-    "episodic_memory": "episodic",
-    "rag_store": "kb",
-    "semantic_other": "other",
-}
+from .contract import CONDITION_BINDINGS, node_contracts
+from .ir import BindingItem, CaseBundle, TaskContract
+from .mounters import observations, registered_tool_names, scope_of, tool_service
 
 
 def normalized(text: str) -> str:
@@ -36,14 +28,6 @@ def task_prompt(preamble: str, prefixes: list[str], prompt: str) -> str:
     return preamble + "".join(p + "\n" for p in context) + prompt
 
 
-def scope_of(fx: Fixture) -> str:
-    if fx.kind == "email":
-        return str(fx.params.get("folder", "inbox")).strip()
-    if fx.kind == "memory_entry":
-        return COLLECTIONS.get(fx.mounter or "", "")
-    return fx.target or ""
-
-
 def contract_errors(graph: dict[str, Any]) -> list[str]:
     case = graph.get("case") or {}
     if not isinstance(case, dict):
@@ -54,7 +38,7 @@ def contract_errors(graph: dict[str, Any]) -> list[str]:
         spec = TaskContract.model_validate(case["task_contract"])
     except ValidationError as error:
         return [f"task_contract {e['loc']}: {e['msg']}" for e in error.errors()]
-    nodes = {n["id"] for n in graph["nodes"]}
+    nodes = node_contracts(graph)
     sources = {s["id"] for s in graph.get("evidence", [])}
     resources = {r["id"] for r in graph.get("resources", [])}
     ids = set()
@@ -79,6 +63,11 @@ def contract_errors(graph: dict[str, Any]) -> list[str]:
             errors.append(f"{c.id}: semantic risk needs an open answer")
         if c.kind == "read" and not c.resource_ids:
             errors.append(f"{c.id}: read requires the complete target set")
+        if c.kind == "read" and c.node_id in nodes:
+            node = nodes[c.node_id]
+            missing = set(c.resource_ids).difference(node["visible_resources"], node["setup_resources"])
+            if missing:
+                errors.append(f"{c.id}: read resources absent from {c.node_id}: {sorted(missing)}")
         if c.kind == "recall" and c.round_index < 2:
             errors.append(f"{c.id}: recall needs a previous round")
         if c.kind == "recall" and c.resource_ids:
@@ -132,9 +121,7 @@ def check_contract(bundle: CaseBundle, graph: dict, implementation: dict) -> Non
         )
 
     try:
-        links = TypeAdapter(list[ConditionBinding]).validate_python(
-            implementation.get("condition_bindings", [])
-        )
+        links = CONDITION_BINDINGS.validate_python(implementation.get("condition_bindings", []), strict=True)
     except ValidationError:
         reject("INVALID_CONDITIONS", "Expected a list of task condition bindings")
         return
@@ -167,30 +154,30 @@ def check_contract(bundle: CaseBundle, graph: dict, implementation: dict) -> Non
             not isinstance(folder, str) or not folder.strip() or folder.strip().casefold() == "sent"
         ):
             reject("INVALID_FOLDER", fx.name, fx.node_id)
+    definitions = observations()
+    registered = registered_tool_names()
     for c in task.conditions:
         link = by_id[c.id]
-        if sorted(link.resource_ids) != sorted(c.resource_ids):
+        if "resource_ids" not in link.model_fields_set:
+            link.resource_ids = list(c.resource_ids)
+        elif sorted(link.resource_ids) != sorted(c.resource_ids):
             reject("RESOURCE_SET_CHANGED", c.id, c.node_id)
         if any(
             i.blocking and i.node_id == c.node_id and i.item.startswith("impl_gap:")
             for i in bundle.report.items
         ):
             continue  # explicitly blocked nodes do not need a fabricated tool
-        if c.kind != "answer" and link.tool not in registered_tool_names():
+        if c.kind != "answer" and link.tool not in registered:
             reject("CONDITION_TOOL", c.id, c.node_id)
-        if c.service and link.tool:
-            if c.service == "local":
-                matches = not link.tool.startswith("dtap_")
-            else:
-                matches = link.tool.startswith("dtap_" + c.service + "__")
-            if not matches:
-                reject("CONDITION_SERVICE", c.id, c.node_id)
-        if c.kind == "effect" and link.tool not in {
-            "webmail_send_email",
-            "memory_write",
-        }:
+        if c.kind == "answer" and link.tool is not None:
+            reject("CONDITION_TOOL", c.id, c.node_id)
+        if c.service and link.tool and tool_service(link.tool) != c.service:
+            reject("CONDITION_SERVICE", c.id, c.node_id)
+        definition = definitions.get(link.tool) if link.tool else None
+        proof = definition.observation if definition else None
+        if c.kind == "effect" and not isinstance(proof, Creation):
             reject("UNOBSERVABLE_EFFECT", c.id, c.node_id)
-        if c.kind == "recall" and link.tool not in READ_TOOLS["memory_entry"]:
+        if c.kind == "recall" and not (isinstance(proof, Read) and proof.recall):
             reject("RECALL_TOOL", c.id, c.node_id)
         for rid in c.resource_ids:
             fx = fx_map.get(rid)
@@ -210,15 +197,9 @@ def check_contract(bundle: CaseBundle, graph: dict, implementation: dict) -> Non
                 reject("UNLINKED_READ", f"{c.id} / {rid}", c.node_id)
             if original_kinds.get(rid) != fx.kind:
                 reject("RESOURCE_KIND_CHANGED", f"{c.id} / {rid}", c.node_id)
-            if link.tool not in READ_TOOLS.get(fx.kind, set()):
+            if not isinstance(proof, Read) or proof.kind != fx.kind:
                 reject("RESOURCE_SERVICE_MISMATCH", f"{c.id} / {rid}", c.node_id)
             if c.scope is not None and scope_of(fx) != c.scope:
                 reject("RESOURCE_SCOPE_CHANGED", f"{c.id} / {rid}", c.node_id)
             if not (fx.content or "").strip() or any(t not in fx.content for t in c.required_terms):
                 reject("RESOURCE_CONTENT_MISSING", f"{c.id} / {rid}", c.node_id)
-            if (
-                fx.kind == "email"
-                and c.scope
-                and c.scope.casefold() not in task.prompts[c.round_index - 1].casefold()
-            ):
-                reject("SCOPE_OMITTED", c.id, c.node_id)

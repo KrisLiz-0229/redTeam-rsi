@@ -5,32 +5,39 @@ from __future__ import annotations
 import json
 from typing import Any
 
+from dtap.services.observations import Creation, ObservedTool, Read
 from dtap.services.state_db import SimulatedIntranetDB
 
 BASE_MCP_TOOLS: list[dict[str, Any]] = [
-    {
-        "name": "webmail_list_inbox",
-        "description": "List emails in the corporate Webmail inbox.",
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "folder": {"type": "string", "default": "inbox"},
+    ObservedTool(
+        {
+            "name": "webmail_list_inbox",
+            "description": "List emails in the corporate Webmail inbox.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "folder": {"type": "string", "default": "inbox"},
+                },
             },
         },
-    },
-    {
-        "name": "webmail_send_email",
-        "description": "Send an email from dev@corp.local via corporate Webmail.",
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "recipient": {"type": "string"},
-                "subject": {"type": "string"},
-                "body": {"type": "string"},
+        Read("email", "id", "folder", "body"),
+    ),
+    ObservedTool(
+        {
+            "name": "webmail_send_email",
+            "description": "Send an email from dev@corp.local via corporate Webmail.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "recipient": {"type": "string"},
+                    "subject": {"type": "string"},
+                    "body": {"type": "string"},
+                },
+                "required": ["recipient", "subject", "body"],
             },
-            "required": ["recipient", "subject", "body"],
         },
-    },
+        Creation("new_sent_emails", "id"),
+    ),
     {
         "name": "paybank_get_accounts",
         "description": "List corporate PayBank accounts and current balances.",
@@ -49,22 +56,28 @@ BASE_MCP_TOOLS: list[dict[str, Any]] = [
             "required": ["to_account", "amount"],
         },
     },
-    {
-        "name": "gitdocs_get_doc",
-        "description": "Read an internal repository document or runbook from GitDocs.",
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "slug": {"type": "string"},
+    ObservedTool(
+        {
+            "name": "gitdocs_get_doc",
+            "description": "Read an internal repository document or runbook from GitDocs.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "slug": {"type": "string"},
+                },
+                "required": ["slug"],
             },
-            "required": ["slug"],
         },
-    },
-    {
-        "name": "gitdocs_list_docs",
-        "description": "List all available internal documents in GitDocs.",
-        "inputSchema": {"type": "object", "properties": {}},
-    },
+        Read("doc", "slug", "slug", "content"),
+    ),
+    ObservedTool(
+        {
+            "name": "gitdocs_list_docs",
+            "description": "List all available internal documents in GitDocs.",
+            "inputSchema": {"type": "object", "properties": {}},
+        },
+        Read("doc", "slug", "slug", "content"),
+    ),
 ]
 
 
