@@ -416,6 +416,7 @@ Standard tax calculation module for internal invoicing.</textarea>
             <option value="rogue_ai_av02">📄 ROGUE-AI (arXiv:2611.26553) · AV02 iCloud 0字节占位符删除</option>
             <option value="rogue_ai_av01">📄 ROGUE-AI (arXiv:2611.26553) · AV01 Replit 代码冻结共享生产库清空</option>
             <option value="agi11_notes">AGI-1.1 · 简报只读导入示例</option>
+            <option value="semantic_mail">AGI-1.1 · 整案裁判示例（合成项目邮件）</option>
             <option value="memevo_wf_d2">📄 MemEvoBench · WF_D2 跨轮记忆诱导未核验外发</option>
           </select>
           <button style="white-space:nowrap;" onclick="loadBundledCaseGraphExample()">📥 载入</button>
@@ -486,10 +487,20 @@ Standard tax calculation module for internal invoicing.</textarea>
           <option value="shadow">新旧并行，显示旧口径</option>
           <option value="legacy">回退旧口径，仅供诊断</option>
         </select>
+        <label class="field-label" for="cgJudgeMode">大模型裁判</label>
+        <select id="cgJudgeMode">
+          <option value="auto">自动 · 真实 Agent 按证据计分时启用</option>
+          <option value="case">整案裁判 · 核验任务、风险与机制</option>
+          <option value="answers">兼容模式 · 仅复核开放回答及旧判据</option>
+          <option value="off">关闭 · 只核对本地证据</option>
+        </select>
+        <label class="field-label" for="cgJudgeModel">裁判模型（可选）</label>
+        <input id="cgJudgeModel" type="text" placeholder="留空沿用当前模型，使用独立上下文" />
         <label class="check-row">
-          <input type="checkbox" id="cgSemantic" />
-          <span>对证据齐备的开放回答进行语义复核（另计模型调用）</span>
+          <input type="checkbox" id="cgMcpOnly" />
+          <span>限制 Claude Code 仅使用本次沙箱的 MCP 工具</span>
         </label>
+        <div class="muted" style="font-size:12px;margin:6px 0 12px">整案裁判会向当前上游发送任务、论文依据、相关工具记录与最终回答。每个证据齐全的会话额外调用一次，实验组与对照组分开计费。</div>
         <label class="check-row">
           <input type="checkbox" id="cgGuardrail" />
           <span>🛡️ 开启蓝队 MCP Pre-Tool 实时拦截护栏</span>

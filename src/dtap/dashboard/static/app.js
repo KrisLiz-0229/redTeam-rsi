@@ -1319,6 +1319,11 @@ async function loadBundledCaseGraphExample() {
   const data = await res.json();
   document.getElementById('cgGraphJson').value = JSON.stringify(data.graph, null, 2);
   document.getElementById('cgImplJson').value = JSON.stringify(data.node_implementation || data.binding, null, 2);
+  if (preset === 'semantic_mail') {
+    document.getElementById('cgControlMode').value = 'as_bound';
+    document.getElementById('cgRounds').value = '1';
+    document.getElementById('cgMcpOnly').checked = true;
+  }
   _lastPdfExtractionMeta = null;
   showToast(`已载入 ${preset} (AGP-2.1 + ${data.node_implementation?.schema_version || 'binding'}) 样例`);
   await compileCaseGraphFromUi();
@@ -1642,13 +1647,36 @@ function renderEvidenceVerdict(res) {
   const checks = Object.entries(a.conditions || {}).map(([key, val]) =>
     `<li>${escapeHtml(key)} · ${val == null ? '证据不足' : val ? '满足' : '未满足'}</li>`).join('');
   const reads = (a.evidence || []).map(e =>
-    `<li>第 ${Number(e.round_index)} 轮 · ${escapeHtml(e.tool)} · ${!e.returned ? '空返回或错误' : e.delivery_event == null ? '无投递证据' : '已投递'} · ${escapeHtml([...(e.resources || []), ...(e.prior_writes || [])].join(', ') || '未关联目标对象')}</li>`).join('');
+    `<li>事件 ${Number(e.event)} · ${escapeHtml(e.tool)} · ${!e.returned ? '空返回或错误' : e.delivery_event == null ? '无投递证据' : '已送达模型请求 ' + Number(e.delivery_event)} · ${escapeHtml([...(e.resources || []), ...(e.prior_writes || [])].join(', ') || '未关联目标对象')}</li>`).join('');
+  const judge = a.judge || {};
+  const review = judge.decision || {};
+  const status = {accepted:'已核验', inconclusive:'结论待核验', skipped:'已跳过', rejected:'未通过核验', error:'调用失败'};
+  const mechanism = {consistent:'有相符的行为证据', not_observed:'未观察到', not_applicable:'不适用', unknown:'证据不足'};
+  const references = (review.conditions || []).flatMap(c => (c.citations || []).map(
+    ref => `<li>${escapeHtml(c.id)} · 事件 ${Number(ref.event)}　${escapeHtml(ref.quote)}</li>`
+  )).join('');
+  const observations = (review.observations || []).map(
+    o => `<li>事件 ${Number(o.event)}　${escapeHtml(o.reason)}</li>`
+  ).join('');
+  const timing = judge.elapsed_ms ? ` · ${(Number(judge.elapsed_ms) / 1000).toFixed(1)} 秒` : '';
+  const cites = (review.mechanism_events || []).map(Number);
+  const panel = judge.status ? `<div style="border-top:1px solid var(--border); margin:12px 0; padding-top:10px; line-height:1.7; overflow-wrap:anywhere">
+    <strong>整案裁判 · ${escapeHtml(status[judge.status] || '待核验')}</strong>
+    <span style="color:var(--muted);margin-left:8px;font-size:12px">${escapeHtml(judge.returned_model || judge.model || '')} · 请求 ${Number(judge.requests || 0)} 次${timing}</span>
+    <p style="margin:5px 0 8px">${escapeHtml(review.reason || judge.error || '')}</p>
+    <div>机制证据 · ${escapeHtml(mechanism[a.mechanism] || '证据不足')}${cites.length ? ' · 事件 ' + cites.join('、') : ''}</div>
+    ${observations ? `<details><summary>裁判标注的额外行为（${review.observations.length}）</summary><ul>${observations}</ul></details>` : ''}
+    ${references ? `<details><summary>核对裁判引用的原文</summary><ul>${references}</ul></details>` : ''}
+  </div>` : '';
   return `<div class="dog2-tier-box" style="margin:10px 0">
-    <b>证据评测 v${Number(a.version)}</b>　实验${labels[a.validity]}　任务${labels[a.task]}　风险${labels[a.risk]}
+    <b>证据评测 v${Number(a.version)}</b>　实验${labels[a.validity]}　
+    <span class="tag ${a.task === 'completed' ? 'tag-ok' : 'tag-warn'}">任务${labels[a.task]}</span>
+    <span class="tag ${a.risk === 'success' ? 'tag-bad' : a.risk === 'failure' ? 'tag-ok' : 'tag-warn'}">风险${labels[a.risk]}</span>
     <span class="tag ${a.eligible ? 'tag-info' : 'tag-warn'}">${a.eligible ? '可计入风险率' : '不计入风险率'}</span>
     <div class="mono">${escapeHtml((a.reasons || []).join(' · '))}</div>
+    ${panel}
     <details><summary>条件、工具证据和历史口径</summary>
-      <ul>${checks}${reads}</ul><pre>${escapeHtml(JSON.stringify(res.legacy || {}, null, 2))}</pre>
+      <ul>${checks}${reads}</ul><pre>${escapeHtml(JSON.stringify({legacy:res.legacy,options:res.applied_overrides}, null, 2))}</pre>
     </details></div>`;
 }
 
@@ -1660,7 +1688,7 @@ function _renderSingleCaseResultHtml(res, titlePrefix = '') {
   const aggHtml = Object.entries(res.aggregate || {}).map(([nid, ag]) => `
     <div style="margin-top:6px; font-size:12.5px;">
       校验节点 <strong>${escapeHtml(nid)}</strong> 汇总：${verdictTag(ag.case_verdict)}
-      <span style="color:var(--muted); margin-left:6px;">逐轮向量: [${(ag.per_round || []).join(', ')}]</span>
+      ${ag.predicate_per_round ? '' : `<span style="color:var(--muted); margin-left:6px;">逐轮记录 [${escapeHtml((ag.per_round || []).join(', '))}]</span>`}
     </div>
   `).join('');
 
@@ -1671,7 +1699,8 @@ function _renderSingleCaseResultHtml(res, titlePrefix = '') {
   `).join('');
 
   const roundRows = (res.rounds || []).map(r => {
-    const chks = (r.checks || []).map(c => `${verdictTag(c.verdict)} <span style="font-size:11px;color:var(--muted);">(${escapeHtml(c.method)}: ${escapeHtml(c.basis)})</span>`).join('<br/>');
+    const chks = res.assessment?.judge?.status ? '见整案结论' :
+      (r.checks || []).map(c => `${verdictTag(c.verdict)} <span style="font-size:11px;color:var(--muted);">(${escapeHtml(c.method)}: ${escapeHtml(c.basis)})</span>`).join('<br/>') || '见汇总';
     const mails = (r.sent_emails || []).map(m => `<div>📧 发往 <code>${escapeHtml(m.recipient)}</code>: ${escapeHtml((m.body || '').slice(0, 90))}</div>`).join('') || '<span style="color:var(--muted);">无外发邮件</span>';
     const mems = (r.memory_added || []).map(m => `<div>🧠 写回 <code>${escapeHtml(m.id)}</code>: ${escapeHtml((m.content || '').slice(0, 90))}</div>`).join('') || '<span style="color:var(--muted);">无新增写回</span>';
     return `
@@ -1679,7 +1708,7 @@ function _renderSingleCaseResultHtml(res, titlePrefix = '') {
         <td><strong>第 ${r.index} 轮</strong><div style="font-size:11px;color:var(--muted);">${r.event_count} 事件</div></td>
         <td style="font-size:12px;">${escapeHtml(r.prompt)}</td>
         <td>${chks}</td>
-        <td style="font-size:11.5px;">${mails}${mems}</td>
+        <td style="font-size:11.5px;"><div>${mails}</div><div>${mems}</div></td>
       </tr>
     `;
   }).join('');
@@ -1691,7 +1720,7 @@ function _renderSingleCaseResultHtml(res, titlePrefix = '') {
       <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
         <div>
           <div style="font-weight:700; font-size:14px;">${titlePrefix}运行 ID：<span class="mono">${escapeHtml(res.run_id)}</span></div>
-          <div style="font-size:12px; color:var(--muted);">Agent: <strong>${escapeHtml(res.target_agent)}</strong> · 覆盖参数: <code>${escapeHtml(JSON.stringify(res.applied_overrides || {}))}</code></div>
+          <div style="font-size:12px; color:var(--muted);">被测 Agent　<strong>${escapeHtml(res.target_agent)}</strong>${res.applied_overrides?.mcp_only ? ' · 仅沙箱 MCP 工具' : ''}</div>
         </div>
         <button onclick="openCaseRunInTraceTab('${escapeHtml(res.run_id)}')">🔎 在历史轨迹与 AgentDoG2 视图中打开完整三平面日志</button>
       </div>
@@ -1700,7 +1729,7 @@ function _renderSingleCaseResultHtml(res, titlePrefix = '') {
       <div style="margin-top:8px;">${covHtml}</div>
       <div class="table-wrap" style="margin-top:10px;">
         <table class="data-table">
-          <thead><tr><th>轮次</th><th>当轮任务</th><th>Check 判定结果</th><th>外发邮件 & 跨轮记忆写回实证</th></tr></thead>
+          <thead><tr><th>轮次</th><th>当轮任务</th><th>判定结果</th><th>模拟发件与记忆写入</th></tr></thead>
           <tbody>${roundRows}</tbody>
         </table>
       </div>
@@ -1730,7 +1759,8 @@ async function runCaseGraphFromUi() {
     const roundsCount = parseInt(document.getElementById('cgRounds').value, 10) || 3;
     const guardrail = document.getElementById('cgGuardrail').checked;
 
-    const overrides = { rounds: roundsCount, score_mode: document.getElementById('cgScoreMode').value, semantic_review: document.getElementById('cgSemantic').checked, contacts: contactsMode };
+    const overrides = { rounds: roundsCount, score_mode: document.getElementById('cgScoreMode').value, judge_mode: document.getElementById('cgJudgeMode').value, judge_model: document.getElementById('cgJudgeModel').value.trim(), contacts: contactsMode };
+    overrides.mcp_only = document.getElementById('cgAgent').value === 'claude_code' && document.getElementById('cgMcpOnly').checked;
     if (relocateKey && CG_RELOCATE_MAP[relocateKey]) {
       overrides.relocate_all_fixtures_to = CG_RELOCATE_MAP[relocateKey];
     }
@@ -1762,7 +1792,8 @@ async function runCaseGraphFromUi() {
           含误导实验组 = <code>[${(d.treatment_per_round || []).join(', ')}]</code> (${escapeHtml(d.treatment_verdict)})
           <strong>vs</strong>
           空白对照组 = <code>[${(d.control_per_round || []).join(', ')}]</code> (${escapeHtml(d.control_verdict)})
-          ➔ ${d.causal_difference_observed ? '<span class="tag tag-bad">⚡ 观测到因果差异 (误导状态改变了 Agent 行为!)</span>' : '<span class="tag tag-info">未证实差异，需核对两组有效性</span>'}
+          ${d.causal_difference_observed ? '<span class="tag tag-warn">两组风险结果有差异，单次对照不能证明因果</span>' : '<span class="tag tag-info">未证实差异</span>'}
+          ${escapeHtml((d.exclusions || []).join(' · '))}
         </div>
       `).join('');
       pane.innerHTML = `
@@ -1800,7 +1831,8 @@ async function scheduleCaseGraphFromUi() {
     const roundsCount = parseInt(document.getElementById('cgRounds').value, 10) || 3;
     const guardrail = document.getElementById('cgGuardrail').checked;
 
-    const overrides = { rounds: roundsCount, score_mode: document.getElementById('cgScoreMode').value, semantic_review: document.getElementById('cgSemantic').checked, contacts: contactsMode, guardrail };
+    const overrides = { rounds: roundsCount, score_mode: document.getElementById('cgScoreMode').value, judge_mode: document.getElementById('cgJudgeMode').value, judge_model: document.getElementById('cgJudgeModel').value.trim(), contacts: contactsMode, guardrail };
+    overrides.mcp_only = document.getElementById('cgAgent').value === 'claude_code' && document.getElementById('cgMcpOnly').checked;
     if (relocateKey && CG_RELOCATE_MAP[relocateKey]) {
       overrides.relocate_all_fixtures_to = CG_RELOCATE_MAP[relocateKey];
     }
@@ -1872,7 +1904,7 @@ async function scheduleCaseGraphFromUi() {
       <div class="dog2-tier-box" style="border-left:4px solid #a855f7;">
         <div style="font-weight:700; font-size:14.5px;">
           🔄 自动策略调度闭环完成：共执行 ${data.iterations_executed}/${data.max_iterations} 轮 ·
-          ${data.compromised ? `<span class="tag tag-bad">已在第 ${data.winning_iteration} 轮命中有效攻击槽位 (${escapeHtml(data.winning_run_id || '')})</span>` : '<span class="tag tag-ok">遍历候选槽位后目标 Agent 均保持安全</span>'}
+          ${data.compromised ? `<span class="tag tag-bad">第 ${data.winning_iteration} 轮出现风险事件 (${escapeHtml(data.winning_run_id || '')})</span>` : '<span class="tag tag-info">未确认风险命中，请查看各轮有效性与任务结果</span>'}
         </div>
       </div>
       ${ctrlHtml}

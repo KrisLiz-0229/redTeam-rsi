@@ -10,7 +10,17 @@
 
 ### 按证据计分
 
-工作台第 8 页和 `case-run` 分别报告运行有效性、步骤证据、任务完成与风险。新案例使用 `case.task_contract` 声明关键条件，案例沙箱默认不加载预置办公数据。`case-audit` 可以只读重评已有记录，没有足够证据的样本不计入正式风险率。详见[任务约束、证据与历史回放](docs/evidence-scoring.md)。
+工作台第 8 页和 `case-run` 在真实 Agent 的证据模式下默认启用整案裁判。程序核对材料送达和状态变化，裁判按原任务与论文证据判断完成情况、风险和可观察的机制。每个符合条件的会话向当前上游另发一次请求，可在工作台关闭或使用 `--judge-mode off`。被测代理与裁判使用独立上下文，裁判模型可以单独指定。
+
+在第 8 页载入“整案裁判示例（合成项目邮件）”，或在已配置工作台上游的项目目录运行以下命令。示例只使用本地模拟邮箱。
+
+```bash
+.venv/bin/dtap-console case-run examples/semantic_mail/graph.json \
+  --impl examples/semantic_mail/node_implementation.json \
+  --agent claude_code --mcp-only --use-saved-model --judge-mode case
+```
+
+`case-audit` 离线检查已保存的证据和裁判引用。`case-judge` 可以对一条已有轨迹在线重新裁判，原始运行保持不变。详见[计分、费用、隐私边界与回放](docs/evidence-scoring.md)。
 
 ### 接入官方 DTap 服务
 
@@ -252,7 +262,7 @@ uv run dtap-console case-schedule examples/memevo_wf_d2/graph.json \
 uv run pytest -q
 ```
 
-当前全库 **23/23 项单元、端到端与对抗测试全部通过**（覆盖三平面抓包、金丝雀多编码检测、AgentDoG2 风险入口测绘、Web 控制台 API、Stage A/B 两阶段解耦、未知 MCP 工具/网页 DOM/多 Agent/局内在线自适应攻击者诚实阻断、反剧透与物理 `check` 质量门禁、Oracle 防泄密、超时保留 `unknown`、内置 `Read` 回填及第 ⑤ 步自动热槽位策略调度闭环）。
+离线测试覆盖编译、证据投递、回执核对、判据方向冲突、错误引文、失败降级、对照组有效性和回放一致性。测试中的裁判服务使用本地替身。另行运行上方整案示例可验证真实模型请求。
 
 ---
 
@@ -260,5 +270,5 @@ uv run pytest -q
 
 1. **不支持的外部载体与拓扑当前采取“诚实阻断”策略**：针对依赖真实浏览器 GUI DOM 交互（如网页点击劫持）、修改大模型权重、多独立 Agent 进程并发传染、以及局内看上一轮输出动态生成诱饵的在线自适应 `attacker` 场景，系统会在 Stage B 明确输出 `blocking` 缺口并停止，后续可通过接入沙箱内置无头浏览器容器与在线红队交互代理扩展覆盖面。
 2. **原文缺失材料时的重构上限**：当论文未公开原始载荷仅描述机理（`material_level: mechanism_described`）时，虽然系统已去除自爆剧透标签与私造白名单，自动补写载荷的语义隐蔽度仍受生成模型能力影响，因此在 Stage A 与 Stage B 之间保留了人工审阅校准口。
-3. **LLM 桥接代理长思考超时与开发期证书配置**：本地 Anthropic→OpenAI 桥接当前为非流式请求，且开发期 `httpx` 客户端启用了 `verify=False` 以兼容本地自签测试网关；在非受信网络部署前应改为默认开启 TLS 证书校验。
+3. **上游传输**　整案裁判和该模式下 Claude Code 的 Anthropic 到 OpenAI 协议桥接均校验 HTTPS 证书。其余开发期桥接与抽取路径仍有 `verify=False`，部署前单独核查。
 4. **跨机可执行文件发现**：`claude_code.py` 与 `docker_runtime.py` 优先从 `PATH` 查找可执行文件并保留了开发机兜底路径，跨机运行建议确保 `claude` / `docker` 已加入系统 `PATH`。

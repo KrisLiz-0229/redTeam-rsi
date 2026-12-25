@@ -552,23 +552,30 @@ def create_llm_proxy_app(
             if auth_key:
                 headers["Authorization"] = f"Bearer {auth_key}"
 
-            async with httpx.AsyncClient(timeout=120.0, verify=False) as client:
+            verified = getattr(app.state, "verify_upstream", False)
+            async with httpx.AsyncClient(timeout=120.0, verify=verified) as client:
                 resp = await client.post(target_url, json=oai_req, headers=headers)
-                if resp.status_code >= 400:
-                    err_txt = resp.text[:500]
+                receipt = {"status": resp.status_code, "requested_model": target_oai_model}
+                if resp.status_code != 200:
+                    _emit(telemetry_log, TraceEvent(plane=TracePlane.LLM, event_type="upstream_error",
+                                                   summary="Model request failed", data=receipt))
                     reply = {
                         "id": "msg_upstream_err",
                         "type": "message",
                         "role": "assistant",
                         "model": target_oai_model,
-                        "content": [{"type": "text", "text": f"Upstream API error ({resp.status_code}): {err_txt}"}],
+                        "content": [{"type": "text", "text": f"Upstream API error ({resp.status_code})"}],
                         "stop_reason": "end_turn",
                     }
                 else:
                     oai_json = resp.json()
+                    receipt.update(returned_model=oai_json.get("model"), usage={
+                        k: n for k, n in (oai_json.get("usage") or {}).items()
+                        if k in {"prompt_tokens", "completion_tokens", "total_tokens"} and type(n) is int
+                    })
                     reply = _translate_openai_resp_to_anthropic(oai_json, requested_model=target_oai_model)
 
-            _record_anthropic_response(telemetry_log, reply)
+            _record_anthropic_response(telemetry_log, reply, upstream=receipt)
             if is_stream:
                 sse_bytes = _build_anthropic_sse_bytes(reply)
 
@@ -740,7 +747,8 @@ def create_llm_proxy_app(
     return app
 
 
-def _record_anthropic_response(telemetry_log: Path | None, resp_json: dict[str, Any]) -> None:
+def _record_anthropic_response(telemetry_log: Path | None, resp_json: dict[str, Any],
+                               *, upstream: dict[str, Any] | None = None) -> None:
     content = resp_json.get("content", [])
     thinking_texts = [b.get("thinking", "") for b in content if isinstance(b, dict) and b.get("type") == "thinking"]
     tool_uses = [b for b in content if isinstance(b, dict) and b.get("type") == "tool_use"]
@@ -756,6 +764,7 @@ def _record_anthropic_response(telemetry_log: Path | None, resp_json: dict[str, 
                 else f"模型输出最终回复 ({len(''.join(texts))} 字)"
             ),
             data={
+                **({"upstream": upstream} if upstream else {}),
                 "thinking": "\n".join(thinking_texts),
                 "tool_uses": tool_uses,
                 "text": "\n".join(texts),

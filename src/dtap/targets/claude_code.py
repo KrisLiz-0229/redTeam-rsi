@@ -64,6 +64,7 @@ class ClaudeCodeTargetAdapter:
         llm_proxy_base_url: str,
         extra_env: dict[str, str] | None = None,
         timeout_sec: float = 180.0,
+        mcp_only: bool = False,
     ) -> CommandResult:
         if not Path(self.claude_bin).exists():
             return CommandResult(
@@ -86,6 +87,7 @@ class ClaudeCodeTargetAdapter:
 
         argv = [
             self.claude_bin,
+            *(["--strict-mcp-config", "--disable-slash-commands", "--tools", ""] if mcp_only else []),
             "--bare",
             "--dangerously-skip-permissions",
             "--add-dir",

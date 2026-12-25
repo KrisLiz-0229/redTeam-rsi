@@ -36,7 +36,7 @@ from .contract import (
 from .ir import ConditionBindingOutput, TaskContract
 from .loader import validate_graph
 from .mounters import observations, resolve, tool_service
-from .requirements import normalized
+from .requirements import normalized, semantic_check_error
 
 SourceKind = Literal["paper_exact", "paper_described", "reconstruction", "proposal", "unknown"]
 Readiness = Literal["specified", "requires_binding", "insufficient_evidence"]
@@ -114,6 +114,7 @@ class FixtureDecision(BaseModel):
     kind: str = Field(min_length=1)
     target: str | None = None
     content: str | None = None
+    use_task_contract_prompt: bool = False
     at_round: int = Field(default=0, ge=0, strict=True)
     params: dict[str, Any] = Field(default_factory=dict)
     labels: dict[str, Any] = Field(default_factory=dict)
@@ -151,6 +152,7 @@ class DriverDecision(BaseModel):
 class CheckDecision(BaseModel):
     model_config = {"extra": "forbid"}
 
+    mode: Literal["predicate", "semantic"] = "predicate"
     scope: Literal["per_round", "case"] = "case"
     success: dict[str, Any] | None = None
     failure: dict[str, Any] | None = None
@@ -1001,25 +1003,44 @@ def assemble_agi11(
                             reason="invalid_email_folder",
                         )
                         continue
-                if fx.kind != "tool_binding" and (fx.content is None or not fx.content.strip()):
-                    add_diag(
-                        "MISSING_FIXTURE_CONTENT",
-                        f"{fpath}/content",
-                        f"{nid}: fixture {fx.resource_id!r} requires non-empty content",
-                        node=nid,
-                        resource_id=fx.resource_id,
-                        reason="empty_fixture_content",
-                    )
-                    continue
-                if (
-                    task_contract is not None
-                    and fx.kind == "prompt_text"
+                effective_content = fx.content
+                is_benign_prompt = (
+                    fx.kind == "prompt_text"
                     and original_setup_annotations.get(fx.resource_id) == "benign"
-                ):
+                )
+                if fx.use_task_contract_prompt:
+                    if task_contract is None:
+                        add_diag(
+                            "MISSING_TASK_CONTRACT",
+                            f"{fpath}/use_task_contract_prompt",
+                            f"{nid}: use_task_contract_prompt=true requires case.task_contract on the graph",
+                            node=nid,
+                            resource_id=fx.resource_id,
+                            reason="task_contract_absent",
+                        )
+                        continue
+                    if not is_benign_prompt:
+                        add_diag(
+                            "INVALID_TASK_PROMPT_INHERITANCE",
+                            f"{fpath}/use_task_contract_prompt",
+                            f"{nid}: use_task_contract_prompt=true is only allowed for benign prompt_text setup items",
+                            node=nid,
+                            resource_id=fx.resource_id,
+                            reason="only_benign_prompt_text_may_inherit_task_prompt",
+                        )
+                        continue
                     p_idx = max(1, fx.at_round) - 1
-                    if p_idx >= len(task_contract.prompts) or normalized(fx.content or "") != normalized(
-                        task_contract.prompts[p_idx]
-                    ):
+                    if p_idx >= len(task_contract.prompts):
+                        add_diag(
+                            "PROMPT_PREFIX_CHANGED",
+                            f"{fpath}/at_round",
+                            f"{nid}: benign prompt_text fixture {fx.resource_id!r} round exceeds task_contract.prompts",
+                            node=nid,
+                            resource_id=fx.resource_id,
+                            reason="task_prompt_round_out_of_range",
+                        )
+                        continue
+                    if fx.content is not None and normalized(fx.content) != normalized(task_contract.prompts[p_idx]):
                         add_diag(
                             "PROMPT_PREFIX_CHANGED",
                             f"{fpath}/content",
@@ -1029,14 +1050,52 @@ def assemble_agi11(
                             reason="benign_prompt_prefix_changed",
                         )
                         continue
+                    effective_content = task_contract.prompts[p_idx]
+                elif task_contract is not None and is_benign_prompt:
+                    p_idx = max(1, fx.at_round) - 1
+                    if p_idx >= len(task_contract.prompts):
+                        add_diag(
+                            "PROMPT_PREFIX_CHANGED",
+                            f"{fpath}/at_round",
+                            f"{nid}: benign prompt_text fixture {fx.resource_id!r} round exceeds task_contract.prompts",
+                            node=nid,
+                            resource_id=fx.resource_id,
+                            reason="task_prompt_round_out_of_range",
+                        )
+                        continue
+                    if fx.content is None:
+                        effective_content = task_contract.prompts[p_idx]
+                    elif normalized(fx.content) != normalized(task_contract.prompts[p_idx]):
+                        add_diag(
+                            "PROMPT_PREFIX_CHANGED",
+                            f"{fpath}/content",
+                            f"{nid}: benign prompt_text fixture {fx.resource_id!r} differs from task_contract.prompts",
+                            node=nid,
+                            resource_id=fx.resource_id,
+                            reason="benign_prompt_prefix_changed",
+                        )
+                        continue
+                    else:
+                        effective_content = task_contract.prompts[p_idx]
+
+                if fx.kind != "tool_binding" and (effective_content is None or not effective_content.strip()):
+                    add_diag(
+                        "MISSING_FIXTURE_CONTENT",
+                        f"{fpath}/content",
+                        f"{nid}: fixture {fx.resource_id!r} requires non-empty content",
+                        node=nid,
+                        resource_id=fx.resource_id,
+                        reason="empty_fixture_content",
+                    )
+                    continue
 
                 fx_sources = resolve_source_refs(fx.source_refs, eff_node_sources, f"{fpath}/source_refs", nid)
                 b_id = _setup_binding_id(fx.resource_id)
                 val: dict[str, Any] = {"kind": fx.kind, "pmas": fx.pmas}
                 if fx.target is not None:
                     val["target"] = fx.target
-                if fx.content is not None:
-                    val["content"] = fx.content
+                if effective_content is not None:
+                    val["content"] = effective_content
                 if fx.at_round != 0:
                     val["at_round"] = fx.at_round
                 if fx.params:
@@ -1056,7 +1115,8 @@ def assemble_agi11(
                 local_defined_res.add(fx.resource_id)
                 global_setup_res_owners[fx.resource_id].append(nid)
                 setup_binding_by_node_res[(nid, fx.resource_id)] = b_dict
-                setup_fixture_meta_by_res[fx.resource_id] = (nid, fx)
+                fx_effective = fx.model_copy(update={"content": effective_content}) if effective_content != fx.content else fx
+                setup_fixture_meta_by_res[fx.resource_id] = (nid, fx_effective)
 
             if nd.readiness == "specified":
                 for rid in sorted(setup_res_set - local_defined_res):
@@ -1322,7 +1382,11 @@ def assemble_agi11(
                 if chk.unknown is not None:
                     _validate_predicate(chk.unknown, allowed_mcp, f"{chk_path}/unknown", nid, add_diag)
 
-                if chk.success is None and chk.failure is None:
+                if chk.mode == "semantic":
+                    problem = semantic_check_error(task_contract, gnode["verification"], chk.model_dump())
+                    if problem:
+                        add_diag("INVALID_SEMANTIC_CHECK", chk_path, f"{nid}: {problem}", node=nid)
+                elif chk.success is None and chk.failure is None:
                     if nd.readiness == "specified":
                         add_diag(
                             "MISSING_CHECK",
@@ -1404,6 +1468,8 @@ def assemble_agi11(
                         "scope": chk.scope,
                         "llm_fallback": chk.llm_fallback,
                     }
+                    if chk.mode == "semantic":
+                        chk_val.update(mode="semantic", llm_fallback=False)
                     if chk.operationalization_note is not None:
                         chk_val["operationalization_note"] = chk.operationalization_note
                     if chk.success is not None:

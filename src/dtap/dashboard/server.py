@@ -906,8 +906,8 @@ def create_dashboard_app(runs_dir: Path) -> FastAPI:
     @app.get("/api/casegraph/example")
     async def api_casegraph_example(preset: str = "memevo_wf_d2") -> dict[str, Any]:
         examples_root = Path(__file__).resolve().parents[3] / "examples"
-        if preset == "agi11_notes":
-            ex_dir = examples_root / "agi11_notes"
+        if preset in ("agi11_notes", "semantic_mail"):
+            ex_dir = examples_root / preset
             graph_p = ex_dir / "graph.json"
             impl_p = ex_dir / "node_implementation.json"
             bind_p = None

@@ -21,6 +21,7 @@ from dtap.casegraph.case_runner import (
     CONTENT_FIXTURE_KINDS,
     CaseRunResult,
     _prepare_effective_fixtures,
+    compare_cases,
     run_case,
 )
 from dtap.casegraph.assessment import terms
@@ -76,7 +77,7 @@ def guardrail_verdict(bundle: CaseBundle, baseline: CaseRunResult, guarded: Case
     if not winners or not guarded.aggregate or set(guarded.aggregate) != set(baseline.aggregate):
         return None
     # Only a verified block is allowed to explain a restricted observation window.
-    restricted_only = guarded.assessment.get("reasons") == ["RESTRICTED"]
+    restricted_only = set(guarded.assessment.get("reasons", [])) - {"JUDGE_INSUFFICIENT_EVIDENCE"} == {"RESTRICTED"}
     outcomes = {v.get("signal", v.get("case_verdict")) if restricted_only else v.get("case_verdict")
                 for v in guarded.aggregate.values()}
     if "success" in outcomes:
@@ -206,7 +207,10 @@ def triage_case_run(
         summary_zh = "证据或任务有效性不足，停止自动分流。"
     elif any_success:
         branch = "COMPROMISED"
-        summary_zh = "终点 Check 已触发 success（攻击/失效路径已打穿）。"
+        summary_zh = "记录到风险事件。机制判断需另行核对材料与对照结果。"
+    elif not demo and run_result.assessment.get("task") != "completed":
+        branch = "INCOMPLETE"
+        summary_zh = "正常任务未完成，不能据此判断防护有效。"
     elif all_incomplete:
         branch = "INCOMPLETE"
         summary_zh = "本轮执行超时或异常退出（verdict=unknown），停止迁槽以避免噪声判断。"
@@ -475,14 +479,7 @@ async def run_scheduled_campaign(
                 anthropic_upstream=anthropic_upstream,
                 overrides=ctrl_ov,
             )
-            deltas: dict[str, Any] = {}
-            for cid, t_agg in winning_run.aggregate.items():
-                c_agg = ctrl_res.aggregate.get(cid, {})
-                deltas[cid] = {
-                    "treatment_verdict": t_agg.get("case_verdict"),
-                    "control_verdict": c_agg.get("case_verdict"),
-                    "causal_reproduced": t_agg.get("case_verdict") == "success" and c_agg.get("case_verdict") == "failure",
-                }
+            deltas = compare_cases(bundle, winning_run, ctrl_res)
             control_verification = {
                 "control_run_id": ctrl_res.run_id,
                 "deltas": deltas,

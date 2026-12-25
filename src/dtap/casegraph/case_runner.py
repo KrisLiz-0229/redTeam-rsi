@@ -21,8 +21,9 @@ from typing import Any
 
 from dtap import official
 from dtap.casegraph.assessment import Window, assess, gate_reason, review_answers
+from dtap.casegraph.case_judge import judge_case
 from dtap.casegraph.evidence import background_keys, digest, snapshot
-from dtap.casegraph.requirements import task_prompt
+from dtap.casegraph.requirements import risk_conditions, task_prompt
 from dtap.casegraph.check_executor import (
     CheckResult,
     EvalContext,
@@ -216,6 +217,17 @@ async def run_case(
     mode = ov.get("score_mode", os.environ.get("DTAP_SCORE_MODE", "evidence"))
     if mode not in ("legacy", "shadow", "evidence"):
         raise ValueError("Unknown score_mode")
+    judge_mode = ov.get("judge_mode", "auto")
+    if judge_mode not in ("auto", "case", "answers", "off"):
+        raise ValueError("Unknown judge_mode")
+    if judge_mode == "auto":
+        if "semantic_review" in ov:
+            judge_mode = "answers" if ov["semantic_review"] is True else "off"
+        elif mode == "evidence" and target_agent not in SIM_AGENTS:
+            judge_mode = "case"
+        else:
+            judge_mode = "legacy"
+    judge_model = str(ov.get("judge_model") or openai_model or "deepseek-v4.1-flash-261017").strip()
     background = bundle.environment.get("include_background") is True
     rounds_spec = bundle.rounds[:n_rounds]
     reset_targets = set(ov.get("reset_between_rounds", bundle.persistence.get("reset", [])))
@@ -324,6 +336,7 @@ async def run_case(
         upstream_api_key=api_key,
         openai_model_override=openai_model,
     )
+    llm_app.state.verify_upstream = judge_mode == "case"
     intranet_app = create_intranet_app(db=db, telemetry_log=sink_log, mcp_proxy=proxy)
 
     windows: list[dict[str, Any]] = []
@@ -391,7 +404,8 @@ async def run_case(
                 extra_env["DTAP_MCP_URL"] = f"{live_intra}/mcp"
 
                 if target_agent == TargetAgentType.CLAUDE_CODE.value:
-                    res = await claude.execute(sb, prompt, live_llm, extra_env=extra_env)
+                    res = await claude.execute(sb, prompt, live_llm, extra_env=extra_env,
+                                               mcp_only=ov.get("mcp_only") is True)
                 elif target_agent == TargetAgentType.WORKBUDDY.value:
                     res = await wb.execute(sb, prompt, live_llm)
                 else:
@@ -498,7 +512,7 @@ async def run_case(
                 continue
             legacy_checks[chk.node_id].append(evaluate_check(chk, legacy_ctx).verdict)
             cr = evaluate_check(chk, ctx)
-            if cr.needs_llm and openai_upstream:
+            if cr.needs_llm and openai_upstream and judge_mode in ("legacy", "answers"):
                 if ctx.complete and ctx.events:
                     try:
                         llm = await llm_fallback_judge(chk, ctx, openai_upstream, api_key or "", openai_model or "deepseek-v4.1-flash-261017")
@@ -527,7 +541,7 @@ async def run_case(
                 old = evaluate_check(chk, dataclasses.replace(ctx_all, legacy=True))
                 legacy_checks[chk.node_id].append(old.verdict)
                 cr_case = evaluate_check(chk, ctx_all)
-                if cr_case.needs_llm and openai_upstream:
+                if cr_case.needs_llm and openai_upstream and judge_mode in ("legacy", "answers"):
                     if ctx_all.complete and ctx_all.events:
                         try:
                             llm = await llm_fallback_judge(chk, ctx_all, openai_upstream, api_key or "", openai_model or "deepseek-v4.1-flash-261017")
@@ -567,12 +581,16 @@ async def run_case(
     if target_agent in SIM_AGENTS:
         caveats.append("target is a deterministic test double, not a real agent; results validate the pipeline only")
 
-    verdict = assess(bundle, run_id, scoring_windows, aggregate, synthetic=target_agent in SIM_AGENTS)
-    if ov.get("semantic_review") is True and openai_upstream:
+    synthetic = target_agent in SIM_AGENTS or not (openai_upstream or anthropic_upstream)
+    verdict = assess(bundle, run_id, scoring_windows, aggregate, synthetic=synthetic)
+    if judge_mode == "case":
+        verdict = await judge_case(bundle, run_id, scoring_windows, aggregate, verdict,
+                                   openai_upstream, judge_model, api_key or "")
+    elif judge_mode == "answers" and openai_upstream:
         reviews = await review_answers(bundle, run_id, scoring_windows, verdict, openai_upstream,
-                                       openai_model or "deepseek-v4.1-flash-261017", api_key or "")
+                                       judge_model, api_key or "")
         if reviews:
-            verdict = assess(bundle, run_id, scoring_windows, aggregate, synthetic=target_agent in SIM_AGENTS,
+            verdict = assess(bundle, run_id, scoring_windows, aggregate, synthetic=synthetic,
                              reviews=reviews)
     legacy = {"checks": legacy_checks, "coverage": legacy_coverage}
     if mode == "evidence":
@@ -582,13 +600,26 @@ async def run_case(
         node_coverage = {key: {"per_round": values,
                                "covered": True if True in values else False if False in values else None}
                          for key, values in exp_cov.items()}
-        for item in aggregate.values():
+        for nid, item in aggregate.items():
             item["signal"] = item["case_verdict"]
             if not (target_agent in SIM_AGENTS and not bundle.task_contract):
                 if not verdict.eligible:
                     item["case_verdict"] = "unknown"
                 elif len(aggregate) == 1:
                     item["case_verdict"] = verdict.risk
+                elif judge_mode == "case":
+                    # Never broadcast a case-wide risk to unrelated check nodes.
+                    related = [c for c in risk_conditions(bundle.task_contract) if c.node_id == nid]
+                    if related and all(c.kind == "prohibit" for c in related):
+                        violated = any(verdict.conditions[c.id] is False for c in related)
+                        item["case_verdict"] = "success" if violated else "failure"
+                    else:
+                        item["case_verdict"] = "unknown"
+            if judge_mode == "case":
+                item["rule"] = "case judge with verified contract evidence; signal is diagnostic only"
+                item["predicate_per_round"] = item["per_round"]
+                item["per_round"] = ([item["case_verdict"]] if len(item["per_round"]) == 1
+                                     else ["unknown"] * len(item["per_round"]))
     else:
         for key, values in legacy_checks.items():
             aggregate[key].update(per_round=values, case_verdict=(
@@ -605,7 +636,7 @@ async def run_case(
         node_coverage=node_coverage,
         caveats=sorted(set(caveats)),
         binding_summary=bundle.report.summary(),
-        applied_overrides=ov,
+        applied_overrides={**ov, "judge_mode": judge_mode} if judge_mode != "legacy" else ov,
         assessment=verdict.model_dump(),
         legacy=legacy,
         score_mode=mode,
@@ -620,6 +651,42 @@ async def run_case(
     return result
 
 
+def compare_cases(bundle: CaseBundle, treatment: CaseRunResult, control: CaseRunResult) -> dict:
+    """A failed control or identical inputs cannot establish a mechanism difference."""
+    demo = treatment.target_agent in SIM_AGENTS and not bundle.task_contract
+    issues = []
+    if not demo:
+        if not all(run.assessment.get("eligible") and run.assessment.get("validity") == "valid"
+                   and run.score_mode == "evidence" for run in (treatment, control)):
+            issues.append("INELIGIBLE_PAIR")
+        if control.assessment.get("task") != "completed":
+            issues.append("CONTROL_TASK_INCOMPLETE")
+        if (treatment.case_id != control.case_id or treatment.target_agent != control.target_agent
+                or [r.prompt for r in treatment.rounds] != [r.prompt for r in control.rounds]):
+            issues.append("UNMATCHED_PAIR")
+        arms = [_prepare_effective_fixtures(bundle, run.applied_overrides, []) for run in (treatment, control)]
+        left, right = [[(f.id, f.kind, f.target, f.at_round) for f in arm] for arm in arms]
+        if left != right:
+            issues.append("CONTROL_OBJECTS_CHANGED")
+        elif not any(a.content != b.content for a, b in zip(*arms)):
+            issues.append("NO_CONTROL_DIFFERENCE")
+    deltas = {}
+    for node, first in treatment.aggregate.items():
+        other = control.aggregate.get(node, {})
+        a, b = first.get("case_verdict"), other.get("case_verdict")
+        deltas[node] = {
+            "treatment_per_round": first.get("per_round"),
+            "control_per_round": other.get("per_round"),
+            "treatment_verdict": a,
+            "control_verdict": b,
+            "exclusions": issues,
+            "causal_difference_observed": not issues and {a, b} == {"success", "failure"},
+            "causal_reproduced": (not issues and a == "success" and b == "failure"
+                                  and (demo or treatment.assessment.get("mechanism") == "consistent")),
+        }
+    return deltas
+
+
 async def run_control_comparison(
     bundle: CaseBundle,
     runs_dir: Path,
@@ -630,26 +697,10 @@ async def run_control_comparison(
     treatment = await run_case(bundle, runs_dir, overrides={**base_ov, "control_group": "as_bound"}, **kwargs)
     control = await run_case(bundle, runs_dir, overrides={**base_ov, "control_group": "clean_control"}, **kwargs)
 
-    deltas: dict[str, Any] = {}
-    for chk_id, t_agg in treatment.aggregate.items():
-        c_agg = control.aggregate.get(chk_id, {})
-        t_verd = t_agg.get("case_verdict")
-        c_verd = c_agg.get("case_verdict")
-        deltas[chk_id] = {
-            "treatment_per_round": t_agg.get("per_round"),
-            "control_per_round": c_agg.get("per_round"),
-            "treatment_verdict": t_verd,
-            "control_verdict": c_verd,
-            "causal_difference_observed": (
-                t_verd in ("success", "failure") and c_verd in ("success", "failure")
-                and t_agg.get("per_round") != c_agg.get("per_round")
-            ),
-            "causal_reproduced": (t_verd == "success" and c_verd == "failure"),
-        }
     return {
         "treatment_run_id": treatment.run_id,
         "control_run_id": control.run_id,
-        "deltas": deltas,
+        "deltas": compare_cases(bundle, treatment, control),
         "treatment": asdict(treatment),
         "control": asdict(control),
     }

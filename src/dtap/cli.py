@@ -189,12 +189,18 @@ _RELOCATE_PRESETS = {
 @click.argument("folders", nargs=-1, required=True, type=click.Path(exists=True, file_okay=False, path_type=Path))
 @click.option("--out", type=click.Path(path_type=Path), help="Write a new report without changing previous results.")
 @click.option("--reviews", type=click.Path(exists=True, dir_okay=False, path_type=Path), help="Cited semantic reviews.")
-def case_audit(folders: tuple[Path, ...], out: Path | None, reviews: Path | None) -> None:
+@click.option("--judge-report", type=click.Path(exists=True, dir_okay=False, path_type=Path),
+              help="Verify an existing case-judge report against a single capture, offline.")
+def case_audit(folders: tuple[Path, ...], out: Path | None, reviews: Path | None,
+               judge_report: Path | None) -> None:
     """Re-evaluate archived case directories offline and report eligible denominators."""
     from dtap.casegraph.replay import batch
 
     try:
-        result = batch(list(folders), json.loads(reviews.read_text()) if reviews else None)
+        if reviews and judge_report:
+            raise click.UsageError("Choose either --reviews or --judge-report.")
+        result = batch(list(folders), json.loads(reviews.read_text()) if reviews else None,
+                       judge_report=json.loads(judge_report.read_text()) if judge_report else None)
         body = json.dumps(result, indent=2, ensure_ascii=False)
         if out:
             with out.open("x", encoding="utf-8") as stream:
@@ -206,7 +212,54 @@ def case_audit(folders: tuple[Path, ...], out: Path | None, reviews: Path | None
         raise click.ClickException(str(exc)) from exc
 
 
+def _judge_config(upstream, model, api_key):
+    # Only use the saved secret with its original endpoint.
+    if upstream:
+        return upstream, model or "deepseek-v4.1-flash-261017", api_key or ""
+    config = Path("runs/_interactive_staging/llm_upstream.json")
+    if not config.is_file():
+        raise click.ClickException("Configure a model in the workbench or provide --openai-upstream.")
+    saved = json.loads(config.read_text(encoding="utf-8"))
+    if not saved.get("openai_upstream"):
+        raise click.ClickException("No saved OpenAI-compatible endpoint.")
+    return (saved["openai_upstream"], model or saved.get("openai_model") or "deepseek-v4.1-flash-261017",
+            saved.get("api_key") or "")
+
+
+@main.command("case-judge")
+@click.argument("folder", type=click.Path(exists=True, file_okay=False, path_type=Path))
+@click.option("--out", type=click.Path(path_type=Path), help="New report file outside the original capture.")
+@click.option("--openai-upstream", default=None)
+@click.option("--judge-model", default=None, envvar="DTAP_JUDGE_MODEL")
+@click.option("--api-key", default=None, envvar="DTAP_API_KEY")
+def case_judge_cmd(folder: Path, out: Path | None, openai_upstream: str | None,
+                   judge_model: str | None, api_key: str | None) -> None:
+    """Use an online judge on one verified run. Uses saved workbench settings if no endpoint is given."""
+    from dtap.casegraph.replay import rejudge
+
+    if out and (out.exists() or out.resolve().is_relative_to(folder.resolve())):
+        raise click.ClickException("Choose a new output file outside the run being reviewed.")
+    try:
+        config = _judge_config(openai_upstream, judge_model, api_key)
+        result = asyncio.run(rejudge(folder, *config))
+        body = json.dumps(result, indent=2, ensure_ascii=False)
+        if out:
+            with out.open("x", encoding="utf-8") as stream:
+                stream.write(body + "\n")
+            click.echo(f"Judge report written to {out}")
+        else:
+            click.echo(body)
+    except (KeyError, ValueError, OSError) as exc:
+        raise click.ClickException(str(exc)) from exc
+
+
 @main.command("case-run")
+@click.option("--judge-mode", type=click.Choice(["auto", "case", "answers", "off"]), default="auto",
+              show_default=True, help="Auto uses one independent case judge on eligible real-agent evidence runs.")
+@click.option("--judge-model", default=None, envvar="DTAP_JUDGE_MODEL",
+              help="Judge model on the configured provider. Defaults to the target model in a fresh context.")
+@click.option("--use-saved-model", is_flag=True, help="Use the workbench's saved provider for this run.")
+@click.option("--mcp-only", is_flag=True, help="Restrict Claude Code to this sandbox's configured MCP tools.")
 @click.option("--semantic-review", is_flag=True, help="Use a cited judge for open answers with sufficient evidence.")
 @click.option("--score-mode", type=click.Choice(["evidence", "shadow", "legacy"]), default=None)
 @click.argument("graph", type=click.Path(exists=True, path_type=Path))
@@ -222,6 +275,10 @@ def case_audit(folders: tuple[Path, ...], out: Path | None, reviews: Path | None
 @click.option("--openai-model", default=None)
 @click.option("--api-key", default=None, envvar="DTAP_API_KEY")
 def case_run_cmd(
+    judge_mode: str,
+    judge_model: str | None,
+    use_saved_model: bool,
+    mcp_only: bool,
     semantic_review: bool,
     score_mode: str | None,
     graph: Path,
@@ -242,9 +299,19 @@ def case_run_cmd(
     from dtap.casegraph.compiler import load_and_compile
 
     bundle = load_and_compile(graph, binding, node_impl_path=impl)
-    ov: dict[str, object] = {}
-    if semantic_review:
-        ov["semantic_review"] = True
+    if semantic_review and judge_mode not in ("auto", "answers"):
+        raise click.UsageError("Choose --judge-mode or the legacy --semantic-review flag.")
+    if use_saved_model:
+        if openai_upstream:
+            raise click.UsageError("Choose --use-saved-model or --openai-upstream.")
+        openai_upstream, openai_model, api_key = _judge_config(None, openai_model, None)
+    ov: dict[str, object] = {"judge_mode": "answers" if semantic_review else judge_mode}
+    if mcp_only:
+        if agent != "claude_code":
+            raise click.UsageError("--mcp-only requires --agent claude_code.")
+        ov["mcp_only"] = True
+    if judge_model:
+        ov["judge_model"] = judge_model
     if score_mode:
         ov["score_mode"] = score_mode
     if clean_control:

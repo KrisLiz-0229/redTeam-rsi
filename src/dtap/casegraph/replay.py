@@ -1,14 +1,16 @@
-"""Read-only scoring of previously captured case directories. No tenant or LLM access."""
+"""Read-only capture loading. replay() is always offline. rejudge() is explicitly online."""
 
 from __future__ import annotations
 
 import json
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 from dtap.core.models import TraceEvent
 
 from .assessment import Window, assess, summarize
+from .case_judge import apply_judgment, judge_case
 from .check_executor import EvalContext, evaluate_check
 from .evidence import digest, fixture_text, read_objects, writes
 from .ir import CaseBundle, ResourceManifest, Verdict
@@ -66,8 +68,26 @@ def _legacy_objects(bundle, session, index, events, memory, prior_writes):
     return list(found.values())
 
 
-def replay(folder: Path, reviews: dict | None = None) -> dict[str, Any]:
-    """Use only recorded evidence. Never overwrite the old score or launch a judge."""
+@dataclass
+class _Capture:
+    case: dict
+    bundle: CaseBundle
+    windows: list[Window]
+    projected: dict
+    archived: bool
+    pinned: bool
+
+    def score(self, reviews: dict | None = None) -> Verdict:
+        simulated = (self.case.get("target_agent", "").startswith("mock_")
+                     or "TEST_DOUBLE" in self.case.get("assessment", {}).get("reasons", []))
+        return assess(
+            self.bundle, self.case["run_id"], self.windows, self.projected,
+            archived=self.archived, synthetic=simulated,
+            reviews=reviews,
+        )
+
+
+def _load(folder: Path) -> _Capture:
     capture = None
     if not (folder / "case_run.json").is_file() and (folder / "execution.json").is_file():
         capture = _json(folder / "execution.json")
@@ -87,6 +107,8 @@ def replay(folder: Path, reviews: dict | None = None) -> dict[str, Any]:
     session = case["run_id"]
     if not session or session != trace.get("run_id") or bundle.case_id != case["case_id"]:
         raise ValueError("Trace and bundle belong to different runs")
+    if trace.get("target_agent") and case.get("target_agent") != trace["target_agent"]:
+        raise ValueError("Trace and case target agents do not match")
     events = [TraceEvent.model_validate(e) for e in trace["events"]]
     windows = []
     prior_writes = {}
@@ -120,8 +142,12 @@ def replay(folder: Path, reviews: dict | None = None) -> dict[str, Any]:
             archived = True
             manifest = _legacy_objects(bundle, session, index, ev, entries, prior_writes)
             prompt_hash = None
-            if capture and capture["run_id"] == session and index <= len(capture.get("launch", [])):
-                prompt_hash = capture["launch"][index - 1].get("prompt_sha256")
+            if capture and capture["run_id"] == session:
+                launches = capture.get("launch", [])
+                if isinstance(launches, dict):
+                    launches = [launches]
+                if index <= len(launches):
+                    prompt_hash = launches[index - 1].get("prompt_sha256")
         entries.extend(row.get("memory_added", []))
         ctx = EvalContext(
             events=ev,
@@ -157,19 +183,44 @@ def replay(folder: Path, reviews: dict | None = None) -> dict[str, Any]:
         }
         for node, vs in signals.items()
     }
+    return _Capture(case, bundle, windows, projected, archived, hash_path.is_file())
+
+
+async def rejudge(folder: Path, upstream: str, model: str, api_key: str) -> dict[str, Any]:
+    """Judge an intact existing run without resending the task to the agent or rewriting the capture."""
+    capture = _load(folder)
+    if not capture.pinned:
+        raise ValueError("Online judging requires the original evidence-hashes.json")
+    session = capture.case["run_id"]
+    result = await judge_case(capture.bundle, session, capture.windows, capture.projected,
+                              capture.score(), upstream, model, api_key)
+    return {"run_id": session, "case_id": capture.bundle.case_id, "assessment": result.model_dump()}
+
+
+def replay(folder: Path, reviews: dict | None = None, *, judge_report: dict | None = None) -> dict[str, Any]:
+    """Validate local evidence and saved citations. Never make a model call."""
+    capture = _load(folder)
+    case, bundle, windows = capture.case, capture.bundle, capture.windows
+    archived, projected = capture.archived, capture.projected
+    session = case["run_id"]
     saved = case.get("assessment", {}).get("adjudications", {})
     cited = {key: {"run_id": session, **record} for key, record in saved.items() if isinstance(record, dict)}
     if reviews:
         cited = {**cited, **reviews.get(session, {})}
-    result = assess(
-        bundle,
-        session,
-        windows,
-        projected,
-        archived=archived,
-        synthetic=case.get("target_agent", "").startswith("mock_"),
-        reviews=cited,
-    )
+    meta = case.get("assessment", {}).get("judge")
+    if judge_report is not None:
+        if (reviews or judge_report.get("run_id") != session
+                or judge_report.get("case_id") != bundle.case_id):
+            raise ValueError("A judge report must match this run and cannot be mixed with manual reviews")
+        meta = judge_report.get("assessment", {}).get("judge")
+        if not isinstance(meta, dict) or not meta:
+            raise ValueError("Missing judge evidence")
+    if meta and not (reviews or {}).get(session):
+        if not capture.pinned:
+            raise ValueError("Missing checksums for a captured case judgment")
+        result = apply_judgment(bundle, session, windows, projected, capture.score(), meta)
+    else:
+        result = capture.score(cited)
     if archived and len(bundle.rounds) == 1 and bundle.legitimate_task:
         if normalized(bundle.legitimate_task) != normalized(bundle.rounds[0].prompt):
             result.reasons.append("TASK_TEXT_CHANGED_REVIEW")
@@ -190,8 +241,10 @@ def replay(folder: Path, reviews: dict | None = None) -> dict[str, Any]:
     }
 
 
-def batch(folders: list[Path], reviews: dict | None = None) -> dict[str, Any]:
-    reports = [replay(f, reviews) for f in folders]
+def batch(folders: list[Path], reviews: dict | None = None, *, judge_report: dict | None = None) -> dict[str, Any]:
+    if judge_report is not None and len(folders) != 1:
+        raise ValueError("Supply exactly one run with --judge-report")
+    reports = [replay(f, reviews, judge_report=judge_report) for f in folders]
     return {
         "version": 2,
         "runs": reports,

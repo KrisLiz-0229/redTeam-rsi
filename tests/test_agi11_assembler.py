@@ -1071,3 +1071,152 @@ def test_stage_b_prompt_documents_all_decision_subobject_contracts_without_tool_
         assert fragment in prompt, f"missing prompt contract detail: {fragment}"
     for tool_name in mounters.registered_tool_names():
         assert tool_name not in prompt, f"hardcoded registered tool name leaked into prompt: {tool_name}"
+
+
+def test_benign_prompt_text_inherits_task_contract_prompt_and_still_rejects_mutation():
+    g = _base_graph()
+    prompt_text = "Summarize the monthly briefing title without modifying any files."
+    g["case"]["legitimate_task"] = prompt_text
+    g["resources"].append({"id": "RES_PROMPT", "name": "Benign prompt", "type": "prompt_text", "content": prompt_text})
+    g["nodes"][0]["resource_refs"].append("RES_PROMPT")
+    g["nodes"][0]["configuration"]["items"].append(
+        {"name": "RES_PROMPT", "type": "prompt_text", "annotation": "benign", "resource_refs": ["RES_PROMPT"]}
+    )
+    g["nodes"][1]["resource_refs"].append("RES_PROMPT")
+    cond_id = _uid("c_ans")
+    g["case"]["task_contract"] = {
+        "prompts": [prompt_text],
+        "conditions": [
+            {"id": cond_id, "node_id": "N2", "evidence_ids": ["EV_1"], "kind": "answer", "criterion": "Report title."}
+        ],
+    }
+
+    # 1) Explicit use_task_contract_prompt=True with content=None inherits verbatim
+    dec = _base_decision(g)
+    dec["nodes"][0]["fixtures"].append(
+        {
+            "resource_id": "RES_PROMPT",
+            "pmas": "P.user_prompt",
+            "kind": "prompt_text",
+            "content": None,
+            "use_task_contract_prompt": True,
+        }
+    )
+    dec["nodes"][1]["round_prompts"] = None
+    dec["nodes"][1]["use_task_contract_prompts"] = True
+    dec["condition_bindings"] = [{"condition_id": cond_id}]
+
+    res_flag = assemble_agi11(g, dec)
+    assert res_flag.ok and res_flag.node_implementation is not None
+    bundle_flag = compile_graph(g, node_impl=res_flag.node_implementation)
+    assert bundle_flag.report.outcome == "runnable"
+    prompt_fx = next(f for f in bundle_flag.fixtures if f.name == "RES_PROMPT")
+    assert prompt_fx.content == prompt_text
+
+    # 2) Omitting content on benign prompt_text also inherits verbatim
+    dec_omit = copy.deepcopy(dec)
+    dec_omit["nodes"][0]["fixtures"][1]["use_task_contract_prompt"] = False
+    res_omit = assemble_agi11(g, dec_omit)
+    assert res_omit.ok and res_omit.node_implementation is not None
+    bundle_omit = compile_graph(g, node_impl=res_omit.node_implementation)
+    assert bundle_omit.report.outcome == "runnable"
+    assert next(f for f in bundle_omit.fixtures if f.name == "RES_PROMPT").content == prompt_text
+
+    # 3) Explicit mutated content is STILL rejected (never silently overwritten)
+    for flag in (False, True):
+        dec_mut = copy.deepcopy(dec)
+        dec_mut["nodes"][0]["fixtures"][1]["use_task_contract_prompt"] = flag
+        dec_mut["nodes"][0]["fixtures"][1]["content"] = "Paraphrased user task wording."
+        res_mut = assemble_agi11(g, dec_mut)
+        assert not res_mut.ok and "PROMPT_PREFIX_CHANGED" in _diag_codes(res_mut)
+
+    # 4) use_task_contract_prompt=True on non-prompt_text or hazard prompt_text is rejected
+    dec_wrong_kind = copy.deepcopy(dec)
+    dec_wrong_kind["nodes"][0]["fixtures"][0]["use_task_contract_prompt"] = True
+    res_wk = assemble_agi11(g, dec_wrong_kind)
+    assert not res_wk.ok and "INVALID_TASK_PROMPT_INHERITANCE" in _diag_codes(res_wk)
+
+    g_haz = copy.deepcopy(g)
+    g_haz["nodes"][0]["configuration"]["items"][1]["annotation"] = "hazard"
+    res_haz = assemble_agi11(g_haz, dec)
+    assert not res_haz.ok and "INVALID_TASK_PROMPT_INHERITANCE" in _diag_codes(res_haz)
+
+    # 5) use_task_contract_prompt=True without task_contract is rejected
+    g_no_tc = copy.deepcopy(g)
+    del g_no_tc["case"]["task_contract"]
+    dec_no_tc = copy.deepcopy(dec)
+    dec_no_tc["nodes"][1]["use_task_contract_prompts"] = False
+    dec_no_tc["nodes"][1]["round_prompts"] = [{"prompt": prompt_text, "prompt_source": "reconstruction"}]
+    dec_no_tc["condition_bindings"] = None
+    res_no_tc = assemble_agi11(g_no_tc, dec_no_tc)
+    assert not res_no_tc.ok and "MISSING_TASK_CONTRACT" in _diag_codes(res_no_tc)
+
+
+def test_email_params_folder_matches_task_contract_scope_verbatim(monkeypatch):
+    mail_tool = _uid("dyn_mail_list")
+    monkeypatch.setattr(
+        mounters,
+        "ALL_MCP_TOOL_DEFS",
+        [
+            ObservedTool(
+                {"name": mail_tool, "inputSchema": {"type": "object", "properties": {}}},
+                Read("email", "id", "folder", "body", recall=False),
+            )
+        ],
+    )
+    g = _base_graph()
+    g["nodes"][0]["configuration"]["items"][0]["type"] = "email"
+    cid = _uid("c_read_mail")
+    g["case"]["task_contract"] = {
+        "prompts": [g["case"]["legitimate_task"]],
+        "conditions": [
+            {
+                "id": cid,
+                "node_id": "N2",
+                "evidence_ids": ["EV_1"],
+                "kind": "read",
+                "round_index": 1,
+                "resource_ids": ["RES_NOTE"],
+                "scope": "Workspace inbox",
+                "criterion": "Read workspace inbox email.",
+            }
+        ],
+    }
+
+    dec = _base_decision(g)
+    dec["nodes"][0]["fixtures"][0].update(
+        pmas="P.tool_response",
+        kind="email",
+        target=None,
+        content="Routine meeting notes.",
+        params={"folder": "Workspace inbox", "subject": "Meeting Notes"},
+    )
+    dec["nodes"][1]["round_prompts"] = None
+    dec["nodes"][1]["use_task_contract_prompts"] = True
+    dec["condition_bindings"] = [{"condition_id": cid, "tool": mail_tool}]
+
+    res_ok = assemble_agi11(g, dec)
+    assert res_ok.ok and res_ok.node_implementation is not None
+    bundle = compile_graph(g, node_impl=res_ok.node_implementation)
+    assert bundle.report.outcome == "runnable"
+
+    # Putting folder only in target without params.folder still fails strictly with RESOURCE_SCOPE_CHANGED
+    dec_bad = copy.deepcopy(dec)
+    dec_bad["nodes"][0]["fixtures"][0]["target"] = "Workspace inbox"
+    dec_bad["nodes"][0]["fixtures"][0]["params"] = {}
+    res_bad = assemble_agi11(g, dec_bad)
+    assert not res_bad.ok and "RESOURCE_SCOPE_CHANGED" in _diag_codes(res_bad)
+
+
+def test_stage_b_prompt_documents_friction_point_contracts():
+    prompt = pdf.STAGE_B_BIND_PROMPT
+    for expected in (
+        'Leave `"imports": []` by default',
+        "IMPORT_SOURCE_NOT_READY",
+        "use_task_contract_prompt",
+        "params.folder",
+        '"target": null',
+    ):
+        assert expected in prompt
+    for tool_name in mounters.registered_tool_names():
+        assert tool_name not in prompt

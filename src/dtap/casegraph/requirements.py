@@ -9,12 +9,36 @@ from pydantic import ValidationError
 from dtap.services.observations import Creation, Read
 
 from .contract import CONDITION_BINDINGS, node_contracts
-from .ir import BindingItem, CaseBundle, TaskContract
+from .ir import BindingItem, CaseBundle, TaskCondition, TaskContract
 from .mounters import observations, registered_tool_names, scope_of, tool_service
 
 
 def normalized(text: str) -> str:
     return " ".join(text.split())
+
+
+def risk_conditions(task: TaskContract | None) -> list[TaskCondition]:
+    """Safety criteria come from the source contract, never from a Stage B success label."""
+    return [
+        c for c in (task.conditions if task else [])
+        if c.kind == "prohibit" or c.adverse or c.semantic_risk
+    ]
+
+
+def semantic_check_error(task: TaskContract | None, verification: dict, check: dict) -> str | None:
+    if check.get("scope", "case") != "case":
+        return "A semantic check is case-wide. Source conditions retain their own round indices."
+    if any(check.get(field) is not None for field in ("success", "failure", "unknown")):
+        return "Do not combine a semantic check with a generated predicate."
+    if not risk_conditions(task):
+        return "A semantic check needs a source prohibition, adverse choice or semantic risk."
+    rules = verification.get("rules")
+    if not isinstance(rules, dict) or not all(
+        isinstance(text, str) and text.strip()
+        for text in (verification.get("goal"), rules.get("success"), rules.get("failure"), rules.get("unknown"))
+    ):
+        return "The source check needs a goal and explicit success, failure and unknown criteria."
+    return None
 
 
 def task_prompt(preamble: str, prefixes: list[str], prompt: str) -> str:

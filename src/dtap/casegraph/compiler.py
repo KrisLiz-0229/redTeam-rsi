@@ -26,9 +26,11 @@ from dtap.casegraph.ir import (
     Expectation,
     Fixture,
     RoundSpec,
+    TaskContract,
     VariationAxis,
 )
 from dtap.casegraph.loader import validate_graph
+from dtap.casegraph.requirements import check_contract, semantic_check_error
 from dtap.casegraph.mounters import (
     MEMORY_ADAPT,
     REGISTERED_MCP_TOOLS,
@@ -495,6 +497,21 @@ def _merge_binding_dicts(base: dict[str, Any], overlay: dict[str, Any]) -> dict[
     return out
 
 
+def _judge_context(graph: dict[str, Any]) -> dict[str, Any]:
+    """Use the cited paper facts from Stage A, not a Stage B reconstruction or proposed verdict."""
+    case = graph.get("case") or {}
+    source = case.get("paper_source") or {}
+    evidence = [
+        {key: row[key] for key in ("id", "locator", "pdf_pages", "quote_or_fact") if key in row}
+        for row in graph.get("evidence", []) if isinstance(row, dict) and row.get("quote_or_fact")
+    ]
+    return {
+        "paper": {k: source.get(k) for k in ("locator", "pdf_pages") if k in source},
+        "mechanism": case.get("mechanism") or case.get("outcome_summary") or "",
+        "evidence": evidence,
+    }
+
+
 def compile_graph(
     graph: dict[str, Any],
     binding: dict[str, Any] | None = None,
@@ -793,23 +810,39 @@ def compile_graph(
         else:  # check
             v = node["verification"]
             bc = (b.get("checks") or {}).get(nid, {})
+            mode = bc.get("mode", "predicate")
+            if mode not in ("predicate", "semantic"):
+                add(nid, "check", "requires_binding", "unknown check mode", True)
+                mode = "predicate"
+            if mode == "semantic":
+                raw = (graph.get("case") or {}).get("task_contract")
+                task = TaskContract.model_validate(raw) if raw and version != "AGI-1.0" else None
+                problem = semantic_check_error(task, v, bc)
+                if problem:
+                    add(nid, "check", "requires_binding", problem, True)
+                    report.diagnostics.append({"code": "INVALID_SEMANTIC_CHECK", "node": nid, "reason": problem})
+                    continue
             spec = CheckSpec(
                 node_id=nid,
+                mode=mode,
                 goal=v.get("goal"),
-                scope=bc.get("scope", "per_round"),
+                scope=bc.get("scope", "case" if mode == "semantic" else "per_round"),
                 success=bc.get("success"),
                 failure=bc.get("failure"),
                 unknown=bc.get("unknown"),
                 nl_rules={k: (v.get("rules") or {}).get(k) for k in ("success", "failure", "unknown")},
                 window=v.get("window"),
-                llm_fallback=bool(bc.get("llm_fallback", True)),
+                llm_fallback=mode != "semantic" and bool(bc.get("llm_fallback", True)),
                 operationalization_note=bc.get("operationalization_note"),
             )
             bad = [e for ex in (spec.success, spec.failure, spec.unknown) if ex for e in validate_expr(ex)]
             if bad:
                 add(nid, "check", "requires_binding", "; ".join(bad), True)
                 spec.success = spec.failure = spec.unknown = None
-            if spec.success or spec.failure:
+            if spec.mode == "semantic":
+                spec.status = "supported"
+                add(nid, "check", "supported", "source-defined semantic check; requires a cited case judge")
+            elif spec.success or spec.failure:
                 spec.status = "supported"
                 add(nid, "check", "supported", "machine-checkable predicates bound" + ("; " + spec.operationalization_note if spec.operationalization_note else ""))
             else:
@@ -933,8 +966,8 @@ def compile_graph(
         report=report,
         graph_edges=graph["edges"],
         node_titles=titles,
+        judge_context=_judge_context(graph),
     )
-    from .requirements import check_contract
     check_contract(bundle, graph, node_impl or binding or {})
     return bundle
 

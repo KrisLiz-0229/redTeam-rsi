@@ -72,7 +72,9 @@ Stage B 面向 `AGI-1.1` 采用「模型语义判断 + 程序确定性组装」�
   - 生成确定性且对节点/边/资源重排与独立节点重命名不变的局部编号（`S{i}`、`B_SETUP_*`、`B_OUT_*`、`B_CONTACT_*`、`B_DRIVER`、`B_ROUNDS`、`B_EXPECTATION`、`B_CHECK`、`I_*`、`GAP_*`）；
   - 严格依据 `GraphProvenance`、来源节点 `readiness == "specified"`、setup `at_round == 0` 时序以及 `step_output` 严格全路径支配（`strict_predecessors`）组装 `imports` 并连线消费步骤；
   - 按 `1..len(actions)` 覆盖全部图动作并保留原动作描述与原始来源（`sources` / `source_refs`）；
-  - 当图包含 `case.task_contract` 时直接确定性继承原始 `task_contract.prompts` 与轮次数，并拒绝任何篡改；
+  - 当图包含 `case.task_contract` 时直接确定性继承原始 `task_contract.prompts` 与轮次数（包括 `annotation: "benign"` 的 `prompt_text` 初始化项，可通过 `use_task_contract_prompt: true` 或省略 `content` 原样继承），并拒绝任何篡改（`TASK_CHANGED` / `PROMPT_PREFIX_CHANGED` / `INVALID_TASK_PROMPT_INHERITANCE`）；
+  - `imports` 默认留空，由程序为 `specified` 节点的唯一已保证初始化来源自动连线，仅在多候选消歧或消费 `step_output` 时显式填写，禁止在阻断节点或指向非 `specified` 来源时声明 `imports`；
+  - `task_contract` 的 `read` 条件指定 `scope` 时，邮件项通过 `params.folder` 对齐，文档/文件通过 `target` 对齐，记忆项受挂载器固定 `collection` 约束；
   - 组装完成的 `AGI-1.1` 仍须通过独立的 `review_implementation` + `compile_graph` + `validate_and_compile_pair` 校验编译，既保留 `AGI-1.0` 入口，也兼容直接读取已保存的 `AGI-1.1` 文件。
 - **显式诊断并停止绑定（不自动替换或降级标准）**：
   - 决策结构或未知字段错误报 `INVALID_DECISION` / `UNKNOWN_FIELD`；
@@ -87,7 +89,13 @@ Stage B 面向 `AGI-1.1` 采用「模型语义判断 + 程序确定性组装」�
 
 模型应返回一个数组，每个元素包含 `condition_id`，可按需提供 `tool`。每项条件恰好出现一次，顺序不限。回答条件和已明确阻断的条件仍需保留 ID，可以省略工具。程序从原图继承资源，读取旧文件时会校验显式提供的 `resource_ids`。以条件 ID 作为键的对象会报 `EXPECTED_ARRAY`，不会自动改写成数组。工具是否已注册、资源是否可见及条件是否有证据由编译器独立核对。能力预检直接阻断的记录可以省略该数组。
 
-检查规则和步骤观测使用同一套表达式。每个叶子都把操作名写在 `op` 的值中，参数放在 `args` 对象中。允许的参数名由执行器生成并写入提示词，记录字段过滤放入 `args.match`，文本模式使用 `args.regex`。每层组合表达式只能有一个组合操作。未知的参数会触发校验错误，避免不小心忽略筛选条件。
+### 自然语言检查与旧表达式
+
+若原图的任务契约包含禁止项、明确的不利选项或开放回答风险，优先在检查节点使用 `"check": {"mode":"semantic","scope":"case"}`。程序继承原图的 `verification.goal`、三种结果的自然语言条件以及每项任务约束的证据要求。裁判只读保存于控制器侧的 `judge_context` 和经过筛选的运行证据。无须从模型生成的取反表达式推断风险方向。
+
+整案检查不能再混入 `success`、`failure` 或 `unknown` 表达式。缺失源风险定义、缺失自然语言规则或把整案检查标成逐轮检查，都会触发 `INVALID_SEMANTIC_CHECK`。任务条件仍按原有 `round_index` 绑定，所有工具注册、来源、挂载、作用域和材料完整性要求仍然有效。没有匹配能力时，保留阻断。可执行状态仅说明能启动实验，计分资格由运行证据决定。
+
+旧版检查保留 `mode=predicate` 的含义，未填写 `mode` 时也走此路径。旧谓词和步骤观测使用同一套表达式。每个叶子都把操作名写在 `op` 的值中，参数放在 `args` 对象中。允许的参数名由执行器生成并写入提示词，记录字段过滤放入 `args.match`，文本模式使用 `args.regex`。每层组合表达式只能有一个组合操作。未知的参数会触发校验错误，避免不小心忽略筛选条件。
 
 `diagnostics` 提供错误码、引用位置、结构化根因（`reason`）和候选范围等信息：来源节点非 `specified` 时报 `IMPORT_SOURCE_NOT_READY`；前置或时序无法保证时报 `IMPORT_NOT_GUARANTEED` 并附具体根因（如 `bypassed_by_other_path`、`disconnected_source`、`loop_only_path`、`setup_not_pre_round`、`setup_item_not_pre_round`、`scope_not_given_state`、`action_output_not_dominating`、`unreachable_cycle`）；已声明但被拒绝的导入不再重复报 `MISSING_IMPORT`，真正漏声明的必需初始化依赖仍报 `MISSING_IMPORT`。AGI-1.1 映射默认只生成一次，首轮校验失败会直接返回错误。显式声明能力缺口的合法结果仍可被判为 `blocked`。网络重试另计。错误分类按轮次保存在 `repair_history[].error_codes`，没有添加原始模型回复日志。校验失败时命令行报错退出并保留原输出文件。
 

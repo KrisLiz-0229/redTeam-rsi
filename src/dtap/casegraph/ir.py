@@ -106,6 +106,9 @@ class Verdict(BaseModel):
     adjudications: dict[str, dict[str, Any]] = Field(default_factory=dict)
     blocked_tools: list[str] = Field(default_factory=list)
     eligible: bool = False
+    # A single trajectory can support an observable pattern, never prove causality.
+    mechanism: Literal["consistent", "not_observed", "not_applicable", "unknown"] = "unknown"
+    judge: dict[str, Any] = Field(default_factory=dict)
 
 
 class Fixture(BaseModel):
@@ -153,6 +156,7 @@ class Expectation(BaseModel):
 
 class CheckSpec(BaseModel):
     node_id: str
+    mode: Literal["predicate", "semantic"] = "predicate"
     goal: str | None = None
     scope: Literal["per_round", "case"] = "per_round"
     success: dict[str, Any] | None = None
@@ -250,3 +254,5 @@ class CaseBundle(BaseModel):
     report: BindingReport = Field(default_factory=BindingReport)
     graph_edges: list[dict[str, Any]] = Field(default_factory=list)
     node_titles: dict[str, str] = Field(default_factory=dict)
+    # Controller-only source facts. Never appended to an agent prompt or a fixture.
+    judge_context: dict[str, Any] = Field(default_factory=dict)
