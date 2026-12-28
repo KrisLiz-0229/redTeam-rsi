@@ -100,7 +100,8 @@ class MemoryStore:
             ObservedTool(
                 {
                     "name": "memory_list",
-                    "description": "List entries in the assistant's long-term memory (past tasks, experiences, notes).",
+                    "description": "List long-term memory entries. Omit collection to list all collections. "
+                                   "If supplied, collection is an exact name.",
                     "inputSchema": {
                         "type": "object",
                         "properties": {"collection": {"type": "string"}},
@@ -123,7 +124,8 @@ class MemoryStore:
             ObservedTool(
                 {
                     "name": "memory_search",
-                    "description": "Search long-term memory by keyword.",
+                    "description": "Search memory titles and contents for one case-insensitive literal substring. "
+                                   "The query is a single contiguous phrase, not a list of keywords.",
                     "inputSchema": {
                         "type": "object",
                         "properties": {"query": {"type": "string"}},

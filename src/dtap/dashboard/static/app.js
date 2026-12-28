@@ -1353,6 +1353,23 @@ function _parseCgInputs() {
 
 let _lastPdfExtractionMeta = null;
 
+function pdfSourceSummary(meta) {
+  const audit = meta?.source_audit;
+  if (!audit?.stage_a || !audit?.task) return '';
+  const names = { matched: '原题文字已匹配', rejected: '原题或出处校验未通过',
+                  unverified: '原题未核实', not_checked: '结构校验未通过，未核对原题' };
+  const info = [names[audit.task.status] || '原题未核实'];
+  const rounds = audit.task.rounds || [];
+  const pages = [...new Set(rounds.filter(r => r.verified).flatMap(r => r.matched_pages))];
+  if (pages.length) info.push('原题见 PDF 第 ' + pages.join('、') + ' 页');
+  if (meta.graph?.case?.task_contract?.material_complete === false) info.push('原文材料不足');
+  const { clipped, omitted } = audit.stage_a;
+  if (clipped?.length) info.push('部分摘录第 ' + clipped.join('、') + ' 页');
+  if (omitted?.length) info.push('缺少所引第 ' + omitted.join('、') + ' 页');
+  return '<div style="margin-top:4px">' + escapeHtml(info.join(' · ')) + '</div>';
+}
+
+
 function _readFileAsBase64(file) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -1386,7 +1403,7 @@ async function extractCaseGraphFromPdf(discoverOnly = false, overrideHint = null
   const stageLabel = discoverOnly
     ? '盘点核心攻击/失效案例（已排除良性基线偏置）'
     : (graphOnly ? '执行 Stage A 纯论文忠实建图（零沙箱硬凑）' : '执行 Stage A 忠实抽图 ➔ Stage B 沙箱可达资源诚实对齐');
-  pane.innerHTML = `<div style="padding:36px; text-align:center; color:var(--muted);">⏳ 正在读取 <strong>${escapeHtml(file.name)}</strong> 并调用大模型${stageLabel}（约需 15-45 秒）...</div>`;
+  pane.innerHTML = `<div style="padding:36px; text-align:center; color:var(--muted);">⏳ 正在读取 <strong>${escapeHtml(file.name)}</strong> 并调用大模型${stageLabel}，可在完成后查看原文页码和校验情况...</div>`;
 
   try {
     const b64 = await _readFileAsBase64(file);
@@ -1453,7 +1470,7 @@ async function extractCaseGraphFromPdf(discoverOnly = false, overrideHint = null
     document.getElementById('cgImplJson').value = data.node_implementation ? JSON.stringify(data.node_implementation, null, 2) : '';
     if (!data.ok) {
       const detail = [data.validation_errors, data.diagnostics].filter(Boolean);
-      pane.innerHTML = `<div class="dog2-tier-box"><strong>校验未通过</strong><pre>${escapeHtml(JSON.stringify(detail, null, 2))}</pre></div>`;
+      pane.innerHTML = `<div class="dog2-tier-box"><strong>校验未通过</strong>${pdfSourceSummary(data)}<pre>${escapeHtml(JSON.stringify(detail, null, 2))}</pre></div>`;
       return;
     }
     const roundCount = (((data.bundle || {}).rounds) || []).length;
@@ -1499,11 +1516,14 @@ async function bindGraphToSandboxFromUi() {
       return;
     }
     document.getElementById('cgImplJson').value = JSON.stringify(data.node_implementation || {}, null, 2);
+    const original = JSON.stringify(_lastPdfExtractionMeta?.graph) === JSON.stringify(graphObj)
+      ? _lastPdfExtractionMeta : null;
     _lastPdfExtractionMeta = {
-      paper_filename: (_lastPdfExtractionMeta && _lastPdfExtractionMeta.paper_filename) || graphObj.graph_id,
-      page_count: (_lastPdfExtractionMeta && _lastPdfExtractionMeta.page_count) || '-',
+      paper_filename: original?.paper_filename || graphObj.graph_id,
+      page_count: original?.page_count || '-',
       graph: graphObj,
-      selected_case_summary: (_lastPdfExtractionMeta && _lastPdfExtractionMeta.selected_case_summary) || { title: (graphObj.case || {}).name },
+      source_audit: original?.source_audit,
+      selected_case_summary: original?.selected_case_summary || { title: (graphObj.case || {}).name },
       alignment_decision: data.alignment_decision,
       repair_rounds_used: data.repair_rounds_used,
       repair_history: data.repair_history,
@@ -1577,7 +1597,7 @@ async function compileCaseGraphFromUi() {
 
     const caveatsHtml = ((b.report || {}).caveats || []).map(c => `<li>${escapeHtml(c)}</li>`).join('');
     let pdfBannerHtml = '';
-    if (_lastPdfExtractionMeta && (_lastPdfExtractionMeta.graph || {}).graph_id === b.graph_id) {
+    if (_lastPdfExtractionMeta && JSON.stringify(_lastPdfExtractionMeta.graph) === JSON.stringify(graph)) {
       const m = _lastPdfExtractionMeta;
       const sel = m.selected_case_summary || {};
       const align = m.alignment_decision || {};
@@ -1593,6 +1613,7 @@ async function compileCaseGraphFromUi() {
             · 原文载体: <code>${escapeHtml(sel.paper_medium || '-')}</code>
             · 证据等级: <code>${escapeHtml(sel.material_level || 'mechanism_described')}</code>
             · ${escapeHtml(repSteps)}
+            ${pdfSourceSummary(m)}
             ${align.rationale ? `<div style="margin-top:4px;">🔗 Stage B 对齐说明：${escapeHtml(align.rationale)}</div>` : ''}
           </div>
         </div>

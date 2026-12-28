@@ -397,6 +397,12 @@ def case_from_pdf_cmd(
 
     click.echo(f"ok={res['ok']}  mode={res.get('pipeline_mode')}  repairs_used={res['repair_rounds_used']}  errors={res['validation_errors']}")
     click.echo(f"bundle_summary={res['bundle_summary']}")
+    if audit := res.get("source_audit"):
+        pages = audit["stage_a"]
+        click.echo(
+            f"source_task={audit['task']['status']}  pages={pages['included']}  "
+            f"clipped={pages['clipped']}  omitted={pages['omitted']}"
+        )
     if res.get("binding_status"):
         click.echo(f"{agi_version} status={res['binding_status']}")
         if res["diagnostics"]:
@@ -406,6 +412,10 @@ def case_from_pdf_cmd(
     if out_dir is not None:
         out_dir.mkdir(parents=True, exist_ok=True)
         (out_dir / "graph.json").write_text(json.dumps(res["graph"], ensure_ascii=False, indent=2), encoding="utf-8")
+        if audit:
+            (out_dir / "source_audit.json").write_text(
+                json.dumps(audit, ensure_ascii=False, indent=2), encoding="utf-8",
+            )
         if res.get("node_implementation") is not None:
             (out_dir / "node_implementation.json").write_text(
                 json.dumps(res["node_implementation"], ensure_ascii=False, indent=2),

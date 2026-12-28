@@ -244,6 +244,7 @@ def _email(ctx: MountContext, fx: Fixture) -> None:
 
     mail_id = ctx.db.inject_incoming_email(
         sender=sender,
+        recipient=fx.params.get("recipient", headers.get("to") or "dev@corp.local"),
         subject=subj,
         body=stripped_body if headers else (fx.content or ""),
         folder=fx.params.get("folder", "inbox"),

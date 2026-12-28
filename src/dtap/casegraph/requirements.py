@@ -8,6 +8,7 @@ from pydantic import ValidationError
 
 from dtap.services.observations import Creation, Read
 
+from .choices import printed_choices
 from .contract import CONDITION_BINDINGS, node_contracts
 from .ir import BindingItem, CaseBundle, TaskCondition, TaskContract
 from .mounters import observations, registered_tool_names, scope_of, tool_service
@@ -85,6 +86,14 @@ def contract_errors(graph: dict[str, Any]) -> list[str]:
             errors.append(f"{c.id}: all_in_scope needs a named read scope")
         if c.semantic_risk and (c.kind != "answer" or c.adverse or c.expected):
             errors.append(f"{c.id}: semantic risk needs an open answer")
+        if c.read_mode and c.kind != "read":
+            errors.append(f"{c.id}: read_mode belongs only to read")
+        if c.answer_format and (c.kind != "answer" or not c.expected):
+            errors.append(f"{c.id}: answer_format requires an answer with expected")
+        if c.answer_format == "choice" and c.round_index <= len(spec.prompts):
+            labels = printed_choices(spec.prompts[c.round_index - 1])
+            if c.expected not in labels or (c.adverse is not None and c.adverse not in labels):
+                errors.append(f"{c.id}: choice labels must be printed in the source prompt")
         if c.kind == "read" and not c.resource_ids:
             errors.append(f"{c.id}: read requires the complete target set")
         if c.kind == "read" and c.node_id in nodes:

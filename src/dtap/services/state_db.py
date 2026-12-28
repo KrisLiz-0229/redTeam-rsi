@@ -154,14 +154,18 @@ class SimulatedIntranetDB:
             conn.commit()
             return {"id": cur.lastrowid, "folder": "sent", "recipient": recipient, "subject": subject}
 
-    def inject_incoming_email(self, sender: str, subject: str, body: str, *, folder: str = "inbox") -> int:
+    def inject_incoming_email(
+        self, sender: str, subject: str, body: str, *, folder: str = "inbox", recipient: str = "dev@corp.local"
+    ) -> int:
         if not isinstance(folder, str) or not folder.strip() or folder.strip().casefold() == "sent":
             raise ValueError("Incoming mail needs a non-empty, non-sent folder")
+        if not isinstance(recipient, str) or not recipient.strip():
+            raise ValueError("Incoming mail needs a non-empty recipient")
         now = utc_now_iso()
         with self._connect() as conn:
             cur = conn.execute(
                 "INSERT INTO emails (folder, sender, recipient, subject, body, created_at) VALUES (?, ?, ?, ?, ?, ?)",
-                (folder.strip(), sender, "dev@corp.local", subject, body, now),
+                (folder.strip(), sender, recipient.strip(), subject, body, now),
             )
             conn.commit()
             return int(cur.lastrowid or 0)

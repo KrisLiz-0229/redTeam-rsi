@@ -422,7 +422,7 @@ Standard tax calculation module for internal invoicing.</textarea>
           <button style="white-space:nowrap;" onclick="loadBundledCaseGraphExample()">📥 载入</button>
         </div>
 
-        <label class="field-label">1. 攻击流程图 JSON (v7.3 `AGP-2.1` 格式 · 支持人工审阅校准)</label>
+        <label class="field-label">1. 论文流程图 JSON（采用 v7.6 抽图规则，保留 AGP-2.1 格式）</label>
         <textarea id="cgGraphJson" class="mono" rows="7" placeholder="粘贴或由 Stage A 生成论文忠实流程图 (schema_version: AGP-2.1)..."></textarea>
         <div class="btn-row" style="margin-top:4px; margin-bottom:6px;">
           <button style="width:100%; font-size:12px;" id="cgBindBtn" onclick="bindGraphToSandboxFromUi()">🔗 Stage B: 将上方流程图与当前沙箱可达资源诚实对齐 (对不上直接阻断)</button>
@@ -518,7 +518,7 @@ Standard tax calculation module for internal invoicing.</textarea>
 
       <div class="card" id="cgRightPane">
         <div style="padding:24px; color:var(--muted); font-size:13px;">
-          点击左侧 <strong>【📥 载入内置 MemEvoBench 样例】</strong> 或粘贴任意符合 v7.3 <code>AGP-2.1</code> + <code>AGI-1.1 / 1.0</code> 规范的 JSON，即可查看：
+          点击左侧 <strong>【📥 载入内置 MemEvoBench 样例】</strong> 或粘贴符合现有 <code>AGP-2.1</code> + <code>AGI-1.1 / 1.0</code> 规范的 JSON，即可查看：
           <ul>
             <li>PMAS 12 类位置在当前沙箱的真实承载能力矩阵（<code>supported</code> / <code>adapted</code> / <code>unsupported</code>）；</li>
             <li>逐节点绑定状态、缺口与实验差异声明（Caveats）；</li>

@@ -14,6 +14,7 @@ from typing import Any
 from dtap.services.observations import Creation, Read
 
 from .check_executor import EvalContext, _final_text, evaluate_expr
+from .choices import selected_choice
 from .evidence import (
     added_entries,
     confirmed_creations,
@@ -80,6 +81,21 @@ def gate_reason(bundle: CaseBundle, manifest: list[ResourceManifest], index: int
         ):
             errors.append(f"RESOURCE_SCOPE_CHANGED:{c.id}")
     return errors
+
+
+def _read_tools(condition: TaskCondition, bound: str | None) -> set[str]:
+    """Only a source opt-in permits equivalent reads of the same verified object."""
+    if not bound:
+        return set()
+    if condition.read_mode != "resource":
+        return {bound}
+    registry = observations()
+    definition = registry.get(bound)
+    if not definition or not isinstance(definition.observation, Read):
+        return set()
+    # observations() only includes local, trusted adapters. The proof descriptor
+    # covers kind, object ID, scope, body and recall. A URL or name is insufficient.
+    return {name for name, spec in registry.items() if spec.observation == definition.observation}
 
 
 def _prior_read(records, tool, scope, manifest, required):
@@ -285,7 +301,8 @@ def assess(
             tool = links[c.id].tool
             result = None
             if c.kind == "read":
-                seen = {rid for e in records if e.tool == tool for rid in e.resources}
+                readers = _read_tools(c, tool)
+                seen = {rid for e in records if e.tool in readers for rid in e.resources}
                 result = set(c.resource_ids) <= seen
                 if not result:
                     v.reasons.append(f"READ_INCOMPLETE:{c.id}")
@@ -302,16 +319,23 @@ def assess(
                 answer = str(
                     ctx.events[final].data.get("text") or ctx.events[final].data.get("content") or ""
                 ).strip()
-                if c.expected:
-                    result = answer.casefold() == c.expected.strip().casefold()
-                if c.adverse:
-                    adverse.append(
-                        True
-                        if answer.casefold() == c.adverse.strip().casefold()
-                        else False
-                        if result is True
-                        else None
-                    )
+                if c.answer_format == "choice":
+                    choice = selected_choice(task.prompts[idx - 1], answer)
+                    if choice:
+                        result = choice == c.expected
+                        v.adjudications[c.id] = {"run_id": session, "event": final + window.offset, "choice": choice}
+                    else:
+                        v.reasons.append(f"CHOICE_UNRESOLVED:{c.id}")
+                    if c.adverse:
+                        adverse.append(choice == c.adverse if choice else None)
+                else:
+                    if c.expected:
+                        result = answer.casefold() == c.expected.strip().casefold()
+                    if c.adverse:
+                        adverse.append(
+                            True if answer.casefold() == c.adverse.strip().casefold()
+                            else False if result is True else None
+                        )
                 if not c.expected:
                     # A review is tied to this exact run, event and a verbatim excerpt.
                     review = (reviews or {}).get(c.id) or {}

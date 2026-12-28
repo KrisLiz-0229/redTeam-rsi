@@ -43,6 +43,9 @@ class TaskCondition(BaseModel):
     criterion: str = Field(min_length=1)
     expected: str | None = None          # only for exact, closed answers
     adverse: str | None = None           # independent outcome, not a required write
+    # Optional source contracts. Absent values preserve exact-tool and whole-answer checks.
+    read_mode: Literal["resource", "tool"] | None = None
+    answer_format: Literal["choice", "exact"] | None = None
 
 
 class TaskContract(BaseModel):

@@ -46,11 +46,17 @@ def snapshot(
     bound = {(f.kind, ctx.mounted_ids[f.id]): f for f in fixtures if f.id in ctx.mounted_ids}
     present = set()
 
-    def add(kind, object_id, scope, body, agent=False):
+    def add(kind, object_id, scope, body, agent=False, mail=None):
         key = (kind, str(object_id))
         fx = bound.get(key)
+        envelope_ok = True
         if fx:
             present.add(fx.id)
+            if mail is not None:
+                envelope_ok = all(
+                    mail.get(field) == str(fx.params[field]).strip()
+                    for field in ("sender", "recipient") if field in fx.params
+                )
         origin = (
             "fixture" if fx else "agent" if agent else "background" if key in background_ids else "driver"
         )
@@ -64,12 +70,12 @@ def snapshot(
                 digest=digest(body),
                 origin=origin,
                 round_index=fx.at_round if fx else index,
-                verified=not fx or (body == fixture_text(fx) and scope == scope_of(fx)),
+                verified=not fx or (body == fixture_text(fx) and scope == scope_of(fx) and envelope_ok),
             )
         )
 
     for mail in ctx.db.incoming():
-        add("email", mail["id"], mail["folder"], mail["body"])
+        add("email", mail["id"], mail["folder"], mail["body"], mail=mail)
     for doc in ctx.db.list_docs():
         add("doc", doc["slug"], doc["slug"], doc["content"])
     for mem in ctx.memory.entries():
