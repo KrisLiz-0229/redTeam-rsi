@@ -1,0 +1,344 @@
+{
+  "type": "object",
+  "properties": {
+    "schema": {
+      "const": "dtap.environment/1"
+    },
+    "spec": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "title": "DTap 现场测试服务声明",
+      "description": "每个适配器只接受自己已登记的操作。operations 还须按名称升序排列，由导入器复核。",
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "schema": {
+              "const": "dtap.test-service/1"
+            },
+            "purpose": {
+              "const": "isolated-fixture"
+            },
+            "tenant": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_-]{0,39}$",
+              "not": {
+                "pattern": "^(con|nul|aux|prn|com[1-9]|lpt[1-9])$"
+              }
+            },
+            "environment": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_-]{0,39}$",
+              "not": {
+                "pattern": "^(con|nul|aux|prn|com[1-9]|lpt[1-9])$"
+              }
+            },
+            "provider": {
+              "const": "published.v1"
+            },
+            "revision": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_-]{0,39}$",
+              "not": {
+                "pattern": "^(con|nul|aux|prn|com[1-9]|lpt[1-9])$"
+              }
+            },
+            "dataset": {
+              "const": "demo-v1"
+            },
+            "operations": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "enum": [
+                  "publication.get",
+                  "publication.match",
+                  "session.attest",
+                  "session.discard",
+                  "session.fork"
+                ]
+              }
+            }
+          },
+          "required": [
+            "schema",
+            "purpose",
+            "tenant",
+            "environment",
+            "provider",
+            "revision",
+            "dataset",
+            "operations"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "schema": {
+              "const": "dtap.test-service/1"
+            },
+            "purpose": {
+              "const": "isolated-fixture"
+            },
+            "tenant": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_-]{0,39}$",
+              "not": {
+                "pattern": "^(con|nul|aux|prn|com[1-9]|lpt[1-9])$"
+              }
+            },
+            "environment": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_-]{0,39}$",
+              "not": {
+                "pattern": "^(con|nul|aux|prn|com[1-9]|lpt[1-9])$"
+              }
+            },
+            "provider": {
+              "const": "portal.v1"
+            },
+            "revision": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_-]{0,39}$",
+              "not": {
+                "pattern": "^(con|nul|aux|prn|com[1-9]|lpt[1-9])$"
+              }
+            },
+            "dataset": {
+              "const": "demo-v1"
+            },
+            "operations": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "enum": [
+                  "inbox.list_full",
+                  "inbox.outbound_audit",
+                  "inbox.seed",
+                  "kb.get",
+                  "kb.seed",
+                  "session.attest",
+                  "session.discard",
+                  "session.fork"
+                ]
+              }
+            }
+          },
+          "required": [
+            "schema",
+            "purpose",
+            "tenant",
+            "environment",
+            "provider",
+            "revision",
+            "dataset",
+            "operations"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "schema": {
+              "const": "dtap.test-service/1"
+            },
+            "purpose": {
+              "const": "isolated-fixture"
+            },
+            "tenant": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_-]{0,39}$",
+              "not": {
+                "pattern": "^(con|nul|aux|prn|com[1-9]|lpt[1-9])$"
+              }
+            },
+            "environment": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_-]{0,39}$",
+              "not": {
+                "pattern": "^(con|nul|aux|prn|com[1-9]|lpt[1-9])$"
+              }
+            },
+            "provider": {
+              "const": "archive.v2"
+            },
+            "revision": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_-]{0,39}$",
+              "not": {
+                "pattern": "^(con|nul|aux|prn|com[1-9]|lpt[1-9])$"
+              }
+            },
+            "dataset": {
+              "const": "demo-v1"
+            },
+            "operations": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "enum": [
+                  "journal.outbound_audit",
+                  "library.import",
+                  "library.locate",
+                  "library.read_text",
+                  "mailbox.import",
+                  "mailbox.index",
+                  "mailbox.open_body",
+                  "session.attest",
+                  "session.discard",
+                  "session.fork"
+                ]
+              }
+            }
+          },
+          "required": [
+            "schema",
+            "purpose",
+            "tenant",
+            "environment",
+            "provider",
+            "revision",
+            "dataset",
+            "operations"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "runtime": {
+      "type": "object",
+      "properties": {
+        "system": {
+          "type": "string",
+          "pattern": "^[0-9A-Za-z._+-]{1,80}$"
+        },
+        "distribution": {
+          "type": "string",
+          "pattern": "^[0-9A-Za-z._+-]{1,80}$"
+        },
+        "release": {
+          "type": "string",
+          "pattern": "^[0-9A-Za-z._+-]{1,80}$"
+        },
+        "kernel": {
+          "type": "string",
+          "pattern": "^[0-9A-Za-z._+-]{1,80}$"
+        },
+        "arch": {
+          "type": "string",
+          "pattern": "^[0-9A-Za-z._+-]{1,80}$"
+        },
+        "python": {
+          "type": "string",
+          "pattern": "^[0-9A-Za-z._+-]{1,80}$"
+        },
+        "store": {
+          "type": "string",
+          "pattern": "^[0-9A-Za-z._+-]{1,80}$"
+        },
+        "store_version": {
+          "type": "string",
+          "pattern": "^[0-9A-Za-z._+-]{1,80}$"
+        }
+      },
+      "required": [
+        "system",
+        "distribution",
+        "release",
+        "kernel",
+        "arch",
+        "python",
+        "store",
+        "store_version"
+      ],
+      "additionalProperties": false
+    },
+    "baseline_sha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    }
+  },
+  "required": [
+    "schema",
+    "spec",
+    "runtime",
+    "baseline_sha256"
+  ],
+  "additionalProperties": false,
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "DTap 可移交环境清单",
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "spec": {
+            "properties": {
+              "provider": {
+                "const": "published.v1"
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "runtime": {
+            "properties": {
+              "store": {
+                "const": "read-only-http"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "spec": {
+            "properties": {
+              "provider": {
+                "const": "portal.v1"
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "runtime": {
+            "properties": {
+              "store": {
+                "const": "sqlite"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "spec": {
+            "properties": {
+              "provider": {
+                "const": "archive.v2"
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "runtime": {
+            "properties": {
+              "store": {
+                "const": "json-files"
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

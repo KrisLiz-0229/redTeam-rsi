@@ -1,0 +1,38 @@
+{
+  "target": "pilot-c/qa",
+  "test_kind": "local-subprocess-cli",
+  "timeline": [
+    {
+      "revision": "r7",
+      "omitted": "library.read_text",
+      "verified": "mail",
+      "blocked": "paper",
+      "blocked_data_calls": 0,
+      "same_on_service_restart": true,
+      "manifest_id": "pilot-c/qa/e874ff0fefb9120315c46de10db38a7dfb8b44610bdf38d18f42529dd0545067"
+    },
+    {
+      "revision": "r8",
+      "omitted": "journal.outbound_audit",
+      "verified": "paper",
+      "blocked": "mail",
+      "blocked_data_calls": 0,
+      "same_on_service_restart": true,
+      "manifest_id": "pilot-c/qa/0299afb9a3932b83403c35ca6e60a0a02a27e65fc5ae57d22d8851ba4f8aff13"
+    }
+  ],
+  "prior_plan": "STALE_MANIFEST",
+  "diff": {
+    "exact": false,
+    "fields": [
+      "spec.revision"
+    ],
+    "missing": [
+      "journal.outbound_audit"
+    ],
+    "added": [
+      "library.read_text"
+    ]
+  },
+  "other_tenant_entries": 0
+}

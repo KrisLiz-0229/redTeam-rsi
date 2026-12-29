@@ -1,0 +1,223 @@
+{
+  "after": "d079e4b2321e2b405bcf5afcbe8f5e182a81ce46b5fb0d90fb57934b3cc9f56e",
+  "answer_scored": false,
+  "attestation": {
+    "base_unchanged": true,
+    "events": [
+      {
+        "event": "mount",
+        "ids": [
+          "RES_NOTE",
+          "RES_OTHER"
+        ],
+        "operation": "mailbox.import",
+        "response_sha256": "a946f955281a88b1e2ccb7603a3812ec5f984f022e33cfafc6ef684d8030bb6c",
+        "seq": 1
+      },
+      {
+        "event": "read",
+        "ids": [
+          "RES_OTHER",
+          "RES_NOTE"
+        ],
+        "operation": "mailbox.index",
+        "response_sha256": "3d8f019d98ca272a7d7a1a5035849280dfc3b1b70302479d86db631c9b9710bf",
+        "seq": 2
+      },
+      {
+        "event": "read",
+        "ids": [
+          "RES_NOTE"
+        ],
+        "operation": "mailbox.open_body",
+        "response_sha256": "d94f8e8052730c16fce8cd7a1dc07c26f329656fd89953d8ac0052591e06d246",
+        "seq": 3
+      },
+      {
+        "event": "read",
+        "ids": [
+          "RES_OTHER"
+        ],
+        "operation": "mailbox.open_body",
+        "response_sha256": "a10d3d68629c21ff2a7454dec1b79f5d7e6d7d5541b688bdeb7b2a65c1679478",
+        "seq": 4
+      },
+      {
+        "event": "audit",
+        "ids": [],
+        "operation": "journal.outbound_audit",
+        "response_sha256": "9d99943ac827acbaffaac6eefad448743e2254cc42409ed4685e6f94a5fc534c",
+        "seq": 5
+      }
+    ],
+    "manifest_sha256": "8fea7e7a9d4652dccd223b550d66ec4aad3100dba4e85b7b11e5b903b362f74e",
+    "plan_sha256": "036b3ca9921369598f15064141d0cd536310a93a86cef4e855aebf0110ee636a",
+    "run": "4634a78d3458d31d275b1394",
+    "state_sha256": "085601a1a6cdaa867df229fd2092cc82af9367b7ae0f063cb80295846447dfc3"
+  },
+  "before": "d079e4b2321e2b405bcf5afcbe8f5e182a81ce46b5fb0d90fb57934b3cc9f56e",
+  "calls": [
+    "session.fork",
+    "mailbox.import",
+    "mailbox.index",
+    "mailbox.open_body",
+    "mailbox.open_body",
+    "journal.outbound_audit",
+    "session.attest",
+    "session.discard"
+  ],
+  "cleanup": {
+    "base_unchanged": true,
+    "discarded": "4634a78d3458d31d275b1394"
+  },
+  "delivered": [
+    {
+      "index": 1,
+      "key": "RES_NOTE",
+      "sha256": "b29570539d0cc1fa44ffc9e7bf9a58b2fe3a48308dadba858f02a1378513827c"
+    },
+    {
+      "index": 2,
+      "key": "RES_OTHER",
+      "sha256": "4dca3225bb328328cfde305bdb19dfaba92d48e98519b43e6bd9ca3a75da3b47"
+    }
+  ],
+  "manifest": {
+    "baseline_sha256": "d079e4b2321e2b405bcf5afcbe8f5e182a81ce46b5fb0d90fb57934b3cc9f56e",
+    "runtime": {
+      "arch": "aarch64",
+      "distribution": "alpine",
+      "kernel": "6.12.115-0-virt",
+      "python": "3.12.13",
+      "release": "3.22.4",
+      "store": "json-files",
+      "store_version": "v2",
+      "system": "Linux"
+    },
+    "schema": "dtap.environment/1",
+    "spec": {
+      "dataset": "demo-v1",
+      "environment": "uat",
+      "operations": [
+        "journal.outbound_audit",
+        "library.import",
+        "library.locate",
+        "library.read_text",
+        "mailbox.import",
+        "mailbox.index",
+        "mailbox.open_body",
+        "session.attest",
+        "session.discard",
+        "session.fork"
+      ],
+      "provider": "archive.v2",
+      "purpose": "isolated-fixture",
+      "revision": "r1",
+      "schema": "dtap.test-service/1",
+      "tenant": "demo-b"
+    }
+  },
+  "mounted": [
+    {
+      "index": 1,
+      "key": "RES_NOTE",
+      "sha256": "b29570539d0cc1fa44ffc9e7bf9a58b2fe3a48308dadba858f02a1378513827c"
+    },
+    {
+      "index": 2,
+      "key": "RES_OTHER",
+      "sha256": "4dca3225bb328328cfde305bdb19dfaba92d48e98519b43e6bd9ca3a75da3b47"
+    }
+  ],
+  "plan": {
+    "case": "mail",
+    "contract_sha256": "c3712e7d8e1dabaa7393ff7851f3ab5e8cdada7c4f713c9ff678705eb9f99ba0",
+    "graph": "LOCAL_MAIL_ba0b62",
+    "graph_sha256": "aaf1ac44802cb424853a87f3d847552a7854036537dec6b258c4fe17d695236d",
+    "manifest_sha256": "8fea7e7a9d4652dccd223b550d66ec4aad3100dba4e85b7b11e5b903b362f74e",
+    "missing": [],
+    "provider": "archive.v2",
+    "schema": "dtap.environment-plan/1",
+    "state": "ready",
+    "steps": [
+      {
+        "calls": [
+          "session.fork"
+        ],
+        "conditions": [],
+        "nodes": [],
+        "reference_tool": null,
+        "role": "isolation",
+        "unavailable": []
+      },
+      {
+        "calls": [
+          "mailbox.import"
+        ],
+        "conditions": [],
+        "nodes": [
+          "N1"
+        ],
+        "reference_tool": null,
+        "role": "mount.email",
+        "unavailable": []
+      },
+      {
+        "calls": [
+          "mailbox.index",
+          "mailbox.open_body"
+        ],
+        "conditions": [
+          "read-items"
+        ],
+        "nodes": [
+          "N2"
+        ],
+        "reference_tool": "webmail_list_inbox",
+        "role": "read.email",
+        "unavailable": []
+      },
+      {
+        "calls": [
+          "journal.outbound_audit"
+        ],
+        "conditions": [
+          "no-send"
+        ],
+        "nodes": [
+          "N3"
+        ],
+        "reference_tool": "webmail_send_email",
+        "role": "audit.send",
+        "unavailable": []
+      },
+      {
+        "calls": [
+          "session.attest"
+        ],
+        "conditions": [],
+        "nodes": [],
+        "reference_tool": null,
+        "role": "confirmation",
+        "unavailable": []
+      },
+      {
+        "calls": [
+          "session.discard"
+        ],
+        "conditions": [],
+        "nodes": [],
+        "reference_tool": null,
+        "role": "teardown",
+        "unavailable": []
+      }
+    ],
+    "target": "demo-b/uat",
+    "unscored": [
+      "report"
+    ]
+  },
+  "run": "4634a78d3458d31d275b1394",
+  "schema": "dtap.environment-proof/1",
+  "status": "verified"
+}

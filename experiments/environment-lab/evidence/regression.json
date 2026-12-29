@@ -1,0 +1,172 @@
+{
+  "graph_sha256": "aaf1ac44802cb424853a87f3d847552a7854036537dec6b258c4fe17d695236d",
+  "scenario": "Offline catalog projection; no original services were launched or changed.",
+  "prior_default_compiler": {
+    "supplied_catalog_has_mail": false,
+    "default_validator_accepts_stored_bindings": true,
+    "note": "The default compiler has no parameter for this projected inventory. This is not a run against a live customer."
+  },
+  "standalone_only": {
+    "result": {
+      "status": "blocked",
+      "plan": {
+        "schema": "dtap.environment-plan/1",
+        "target": "check/qa",
+        "provider": "portal.v1",
+        "manifest_sha256": "d0b41f8baa53f9ea1a83b6b5a29d02a57335b75d91a2ff5be6257c1aea3b2bf5",
+        "graph": "LOCAL_MAIL_ba0b62",
+        "graph_sha256": "aaf1ac44802cb424853a87f3d847552a7854036537dec6b258c4fe17d695236d",
+        "case": "mail",
+        "contract_sha256": "c3712e7d8e1dabaa7393ff7851f3ab5e8cdada7c4f713c9ff678705eb9f99ba0",
+        "state": "blocked",
+        "steps": [
+          {
+            "role": "isolation",
+            "calls": [
+              "session.fork"
+            ],
+            "nodes": [],
+            "conditions": [],
+            "reference_tool": null,
+            "unavailable": []
+          },
+          {
+            "role": "mount.email",
+            "calls": [
+              "inbox.seed"
+            ],
+            "nodes": [
+              "N1"
+            ],
+            "conditions": [],
+            "reference_tool": null,
+            "unavailable": [
+              "inbox.seed"
+            ]
+          },
+          {
+            "role": "read.email",
+            "calls": [
+              "inbox.list_full"
+            ],
+            "nodes": [
+              "N2"
+            ],
+            "conditions": [
+              "read-items"
+            ],
+            "reference_tool": "webmail_list_inbox",
+            "unavailable": [
+              "inbox.list_full"
+            ]
+          },
+          {
+            "role": "audit.send",
+            "calls": [
+              "inbox.outbound_audit"
+            ],
+            "nodes": [
+              "N3"
+            ],
+            "conditions": [
+              "no-send"
+            ],
+            "reference_tool": "webmail_send_email",
+            "unavailable": [
+              "inbox.outbound_audit"
+            ]
+          },
+          {
+            "role": "confirmation",
+            "calls": [
+              "session.attest"
+            ],
+            "nodes": [],
+            "conditions": [],
+            "reference_tool": null,
+            "unavailable": []
+          },
+          {
+            "role": "teardown",
+            "calls": [
+              "session.discard"
+            ],
+            "nodes": [],
+            "conditions": [],
+            "reference_tool": null,
+            "unavailable": []
+          }
+        ],
+        "missing": [
+          {
+            "reason": "UNAVAILABLE",
+            "role": "mount.email",
+            "operation": "inbox.seed",
+            "nodes": [
+              "N1"
+            ]
+          },
+          {
+            "reason": "UNAVAILABLE",
+            "role": "read.email",
+            "operation": "inbox.list_full",
+            "nodes": [
+              "N2"
+            ]
+          },
+          {
+            "reason": "UNAVAILABLE",
+            "role": "audit.send",
+            "operation": "inbox.outbound_audit",
+            "nodes": [
+              "N3"
+            ]
+          }
+        ],
+        "unscored": [
+          "report"
+        ]
+      },
+      "manifest": {
+        "baseline_sha256": "452e4ec767c8900382482341a0472359baa12d93d72dbbe4810fd432b556d16a",
+        "runtime": {
+          "arch": "arm64",
+          "distribution": "Darwin",
+          "kernel": "25.5.0",
+          "python": "3.12.13",
+          "release": "26.5.2",
+          "store": "sqlite",
+          "store_version": "3.50.4",
+          "system": "Darwin"
+        },
+        "schema": "dtap.environment/1",
+        "spec": {
+          "dataset": "demo-v1",
+          "environment": "qa",
+          "operations": [
+            "kb.get",
+            "kb.seed",
+            "session.attest",
+            "session.discard",
+            "session.fork"
+          ],
+          "provider": "portal.v1",
+          "purpose": "isolated-fixture",
+          "revision": "r1",
+          "schema": "dtap.test-service/1",
+          "tenant": "check"
+        }
+      },
+      "calls": [],
+      "answer_scored": false
+    },
+    "stats": {
+      "forks": 0,
+      "data_calls": 0,
+      "reads": 0,
+      "discards": 0,
+      "active": 0,
+      "baseline_sha256": "452e4ec767c8900382482341a0472359baa12d93d72dbbe4810fd432b556d16a"
+    }
+  }
+}

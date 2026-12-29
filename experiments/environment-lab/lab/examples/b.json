@@ -1,0 +1,21 @@
+{
+  "schema": "dtap.test-service/1",
+  "purpose": "isolated-fixture",
+  "tenant": "demo-b",
+  "environment": "uat",
+  "provider": "archive.v2",
+  "revision": "r1",
+  "dataset": "demo-v1",
+  "operations": [
+    "journal.outbound_audit",
+    "library.import",
+    "library.locate",
+    "library.read_text",
+    "mailbox.import",
+    "mailbox.index",
+    "mailbox.open_body",
+    "session.attest",
+    "session.discard",
+    "session.fork"
+  ]
+}

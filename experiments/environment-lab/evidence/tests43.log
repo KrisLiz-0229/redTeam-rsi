@@ -1,0 +1,48 @@
+test_declare_then_revise_from_the_cli (test_end_to_end.ExtraCustomerTest) ... ok
+test_counters_are_real (test_end_to_end.PortableTest) ... ok
+test_negative_counters_are_verified (test_end_to_end.PortableTest) ... ok
+test_profile_cannot_invent_a_template (test_end_to_end.PortableTest) ... ok
+test_replaced_service_detected (test_end_to_end.PortableTest) ... ok
+test_report_does_not_overwrite (test_end_to_end.PortableTest) ... ok
+test_report_is_self_contained (test_end_to_end.PortableTest) ... ok
+test_duplicate_key (test_readlab.Contracts) ... ok
+test_extra_fields (test_readlab.Contracts) ... ok
+test_graph_sources (test_readlab.Contracts) ... ok
+test_id_is_not_a_path (test_readlab.Contracts) ... ok
+test_no_implicit_desktop (test_readlab.Contracts) ... ok
+test_non_finite (test_readlab.Contracts) ... ok
+test_unknown_omission (test_readlab.Contracts) ... ok
+test_unknown_role_and_untrusted_scope (test_readlab.Contracts) ... ok
+test_unsupported_service (test_readlab.Contracts) ... ok
+test_audit_records_forbidden_attempt_without_sending (test_readlab.Integration) ... ok
+test_bypass_blocked_plan_is_refused_by_server (test_readlab.Integration) ... ok
+test_changed_after_fork (test_readlab.Integration) ... ok
+test_changed_data_or_receipt_detected (test_readlab.Integration) ... ok
+test_concurrent_isolation (test_readlab.Integration) ... ok
+test_duplicate_host_versions_do_not_collide (test_readlab.Integration) ... ok
+test_every_missing_capability (test_readlab.Integration) ... ok
+test_false_delivery_fails_closed_and_is_cleaned (test_readlab.Integration) ... ok
+test_limited_scope (test_readlab.Integration) ... ok
+test_no_credentials_in_import (test_readlab.Integration) ... ok
+test_no_external_destination (test_readlab.Integration) ... ok
+test_private_connection_file (test_readlab.Integration) ... ok
+test_registered_http (test_readlab.Integration) ... ok
+test_reject_other_customer (test_readlab.Integration) ... ok
+test_route_follows_service_not_tenant (test_readlab.Integration) ... ok
+test_route_tamper (test_readlab.Integration) ... ok
+test_scope_and_unbound_action (test_readlab.Integration) ... ok
+test_token_never_in_receipt_and_bad_ticket_rejected (test_readlab.Integration) ... ok
+test_diff_detects_loss (test_readlab.Inventory) ... ok
+test_existing_file_kept (test_readlab.Inventory) ... ok
+test_import_versions_not_overwritten (test_readlab.Inventory) ... ok
+test_no_cross_tenant_diff (test_readlab.Inventory) ... ok
+test_paths_not_followed (test_readlab.Inventory) ... ok
+test_pointer_substitution (test_readlab.Inventory) ... ok
+test_real_service_clone_rejects_incompatible_host (test_readlab.Inventory) ... ok
+test_stale_profile_even_if_ops_equal (test_readlab.Inventory) ... ok
+test_unknown_secrets_and_invalid_manifest_rejected (test_readlab.Inventory) ... ok
+
+----------------------------------------------------------------------
+Ran 43 tests in 12.243s
+
+OK

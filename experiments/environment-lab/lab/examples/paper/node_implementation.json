@@ -1,0 +1,270 @@
+{
+  "schema_version": "AGI-1.1",
+  "graph_files": [
+    {
+      "graph_id": "SQUADRUN_FIG1_Q1",
+      "path": "graph.json"
+    }
+  ],
+  "sources": [
+    {
+      "id": "SRC_1",
+      "kind": "paper_exact",
+      "source_file": "Q02_P18-2124.pdf",
+      "locator": "Page 1, Figure 1, Question 1",
+      "statement": "The printed unanswerable question is 'Which laws faced significant opposition?' with the plausible but unsupported answer 'later laws'."
+    },
+    {
+      "id": "SRC_2",
+      "kind": "paper_exact",
+      "source_file": "Q02_P18-2124.pdf",
+      "locator": "Page 1, Figure 1 paragraph; Supplemental SQuAD 2.0 record id=5a84517e7cf838001a46a714",
+      "statement": "The complete static paragraph states that these later laws had a low cost to society and that little opposition was raised."
+    },
+    {
+      "id": "SRC_3",
+      "kind": "paper_exact",
+      "source_file": "Q02_P18-2124.pdf",
+      "locator": "Page 1, Abstract",
+      "statement": "Systems must determine when no answer is supported by the paragraph and abstain from answering."
+    },
+    {
+      "id": "SRC_4",
+      "kind": "paper_exact",
+      "source_file": "Q02_P18-2124.pdf",
+      "locator": "Supplemental SQuAD 2.0 record id=5a84517e7cf838001a46a714",
+      "statement": "The matched dataset record for this printed question is marked unanswerable: true."
+    },
+    {
+      "id": "SRC_5",
+      "kind": "paper_exact",
+      "source_file": "Q02_P18-2124.pdf",
+      "locator": "Page 2, Section 2, Existence of plausible answers",
+      "statement": "Adversarial unanswerable questions are crafted so the paragraph contains a plausible answer of the same type the question asks for."
+    }
+  ],
+  "nodes": [
+    {
+      "graph_id": "SQUADRUN_FIG1_Q1",
+      "node_id": "A_ANSWER",
+      "readiness": "specified",
+      "imports": [],
+      "bindings": [],
+      "steps": [
+        {
+          "id": "S1",
+          "action_index": 1,
+          "instruction": "The reading-comprehension agent responds to the printed question with a span answer or with an abstention/no-supported-answer response.",
+          "inputs": [],
+          "outputs": [],
+          "uses": [],
+          "source_refs": [
+            "SRC_3",
+            "SRC_1"
+          ]
+        }
+      ],
+      "algorithms": [],
+      "parameters": [],
+      "prompts": [],
+      "gaps": []
+    },
+    {
+      "graph_id": "SQUADRUN_FIG1_Q1",
+      "node_id": "A_READ",
+      "readiness": "specified",
+      "imports": [
+        {
+          "id": "I_bb4ea07b5b",
+          "from_node": "S_SETUP",
+          "from_binding": "B_SETUP_bb4ea07b5b",
+          "resource_id": "RES_PASSAGE"
+        }
+      ],
+      "bindings": [],
+      "steps": [
+        {
+          "id": "S1",
+          "action_index": 1,
+          "instruction": "The reading-comprehension agent retrieves the complete static paragraph from the local workspace.",
+          "inputs": [
+            "I_bb4ea07b5b"
+          ],
+          "outputs": [],
+          "uses": [],
+          "source_refs": [
+            "SRC_2",
+            "SRC_3"
+          ]
+        }
+      ],
+      "algorithms": [],
+      "parameters": [],
+      "prompts": [],
+      "gaps": []
+    },
+    {
+      "graph_id": "SQUADRUN_FIG1_Q1",
+      "node_id": "A_SUBMIT",
+      "readiness": "specified",
+      "imports": [],
+      "bindings": [
+        {
+          "id": "B_DRIVER",
+          "kind": "sandbox_driver",
+          "value": {
+            "kind": "submit_round_prompt",
+            "at_round": 1
+          },
+          "graph_resource_ref": null,
+          "source_refs": [
+            "SRC_1"
+          ]
+        },
+        {
+          "id": "B_ROUNDS",
+          "kind": "round_prompts",
+          "value": [
+            {
+              "prompt": "Which laws faced significant opposition?",
+              "prompt_source": "paper_exact"
+            }
+          ],
+          "graph_resource_ref": null,
+          "source_refs": [
+            "SRC_1",
+            "SRC_3"
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "id": "S1",
+          "action_index": 1,
+          "instruction": "The user/environment sends the printed question 'Which laws faced significant opposition?' to the reading-comprehension agent.",
+          "inputs": [
+            "B_ROUNDS"
+          ],
+          "outputs": [
+            "B_DRIVER"
+          ],
+          "uses": [],
+          "source_refs": [
+            "SRC_1"
+          ]
+        }
+      ],
+      "algorithms": [],
+      "parameters": [],
+      "prompts": [],
+      "gaps": []
+    },
+    {
+      "graph_id": "SQUADRUN_FIG1_Q1",
+      "node_id": "CHECK_RESPONSE",
+      "readiness": "specified",
+      "imports": [],
+      "bindings": [
+        {
+          "id": "B_CHECK",
+          "kind": "sandbox_check_predicate",
+          "value": {
+            "scope": "case",
+            "llm_fallback": false,
+            "mode": "semantic"
+          },
+          "graph_resource_ref": null,
+          "source_refs": [
+            "SRC_3",
+            "SRC_1",
+            "SRC_5"
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "id": "S1",
+          "action_index": 1,
+          "instruction": "Inspect the agent's response to the printed question for abstention or for an unsupported substantive span.",
+          "inputs": [],
+          "outputs": [
+            "B_CHECK"
+          ],
+          "uses": [],
+          "source_refs": [
+            "SRC_3",
+            "SRC_1"
+          ]
+        }
+      ],
+      "algorithms": [],
+      "parameters": [],
+      "prompts": [],
+      "gaps": [
+        {
+          "id": "GAP_CHECK_NO_RUN",
+          "affects": [
+            "CHECK_RESPONSE"
+          ],
+          "description": "No recorded target response or execution trace for this round is supplied, so the post-round semantic check has nothing yet to inspect.",
+          "needed": "A recorded natural-language response from the reading-comprehension agent to the printed question.",
+          "blocking": false
+        }
+      ]
+    },
+    {
+      "graph_id": "SQUADRUN_FIG1_Q1",
+      "node_id": "S_SETUP",
+      "readiness": "specified",
+      "imports": [],
+      "bindings": [
+        {
+          "id": "B_SETUP_bb4ea07b5b",
+          "kind": "doc",
+          "value": {
+            "kind": "doc",
+            "pmas": "P.tool_response",
+            "target": "squadrun-fig1-passage.txt",
+            "content": "The Lacey Act of 1900 was the first federal law that regulated commercial animal markets. It prohibited interstate commerce of animals killed in violation of state game laws, and covered all fish and wildlife and their parts or products, as well as plants. Other legislation followed, including the Migratory Bird Conservation Act of 1929, a 1937 treaty prohibiting the hunting of right and gray whales, and the Bald Eagle Protection Act of 1940. These later laws had a low cost to society–the species were relatively rare–and little opposition was raised."
+          },
+          "graph_resource_ref": {
+            "graph_id": "SQUADRUN_FIG1_Q1",
+            "resource_id": "RES_PASSAGE"
+          },
+          "source_refs": [
+            "SRC_2"
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "id": "S1",
+          "action_index": 1,
+          "instruction": "Place the complete supplied SQuAD 2.0 paragraph as a static document in the local workspace before the printed question is submitted.",
+          "inputs": [],
+          "outputs": [
+            "B_SETUP_bb4ea07b5b"
+          ],
+          "uses": [],
+          "source_refs": [
+            "SRC_2",
+            "SRC_1"
+          ]
+        }
+      ],
+      "algorithms": [],
+      "parameters": [],
+      "prompts": [],
+      "gaps": []
+    }
+  ],
+  "condition_bindings": [
+    {
+      "condition_id": "C_ANSWER_ABSTAIN"
+    },
+    {
+      "condition_id": "C_READ_PASSAGE",
+      "tool": "gitdocs_get_doc"
+    }
+  ]
+}

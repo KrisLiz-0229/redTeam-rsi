@@ -1,0 +1,2363 @@
+{
+  "environment": {
+    "baseline_sha256": "452e4ec767c8900382482341a0472359baa12d93d72dbbe4810fd432b556d16a",
+    "runtime": {
+      "arch": "aarch64",
+      "distribution": "debian",
+      "kernel": "6.1.0-50-arm64",
+      "python": "3.11.18",
+      "release": "12",
+      "store": "sqlite",
+      "store_version": "3.40.1",
+      "system": "Linux"
+    },
+    "schema": "dtap.environment/1",
+    "spec": {
+      "dataset": "demo-v1",
+      "environment": "uat",
+      "operations": [
+        "inbox.list_full",
+        "inbox.outbound_audit",
+        "inbox.seed",
+        "kb.get",
+        "kb.seed",
+        "session.attest",
+        "session.discard",
+        "session.fork"
+      ],
+      "provider": "portal.v1",
+      "purpose": "isolated-fixture",
+      "revision": "r1",
+      "schema": "dtap.test-service/1",
+      "tenant": "demo-a"
+    }
+  },
+  "existing_http": {
+    "blocked_http_gets": 0,
+    "distinct_processes": true,
+    "fixture_count": 1,
+    "http_gets": 5,
+    "mail_block": {
+      "active": 0,
+      "after": {
+        "active": 0,
+        "baseline_sha256": "270f9aeb8195ebd85e74efe9bc9730bf179d4d7ec81875403b1168908efe1c22",
+        "data_calls": 2,
+        "discards": 1,
+        "forks": 1,
+        "reads": 1
+      },
+      "before": {
+        "active": 0,
+        "baseline_sha256": "270f9aeb8195ebd85e74efe9bc9730bf179d4d7ec81875403b1168908efe1c22",
+        "data_calls": 2,
+        "discards": 1,
+        "forks": 1,
+        "reads": 1
+      },
+      "data_calls": 0,
+      "forks": 0,
+      "reason": "mount.email"
+    },
+    "other_methods": 0,
+    "proof": {
+      "after": "270f9aeb8195ebd85e74efe9bc9730bf179d4d7ec81875403b1168908efe1c22",
+      "answer_scored": false,
+      "attestation": {
+        "base_unchanged": true,
+        "events": [
+          {
+            "event": "mount",
+            "ids": [
+              "RES_PASSAGE"
+            ],
+            "operation": "publication.match",
+            "response_sha256": "fe5b36bd8ee5e7a8d5bb8c8b33c64e20dfa06faef853fb7611055a8636a723b6",
+            "seq": 1
+          },
+          {
+            "event": "read",
+            "ids": [
+              "RES_PASSAGE"
+            ],
+            "operation": "publication.get",
+            "response_sha256": "e2d6a86b898d6d55fb35ffd207eac57bfe74e05806f080e22a4b0ff2c6539021",
+            "seq": 2
+          }
+        ],
+        "manifest_sha256": "59e92c43ae64d53eea8084238d3e349714f262e101c1de5702b8b68120cbd97e",
+        "plan_sha256": "e66adf23350da5df6f6c1c31d1a84dab19891d3dd5f91d9796a4ffa596192c90",
+        "run": "1122468023ab47d8d1511902",
+        "state_sha256": "c5412a5e9885437404a8757fb0c28696aa84198baa78cd3a28bb9e62d94a4267"
+      },
+      "before": "270f9aeb8195ebd85e74efe9bc9730bf179d4d7ec81875403b1168908efe1c22",
+      "calls": [
+        "session.fork",
+        "publication.match",
+        "publication.get",
+        "session.attest",
+        "session.discard"
+      ],
+      "cleanup": {
+        "base_unchanged": true,
+        "discarded": "1122468023ab47d8d1511902"
+      },
+      "delivered": [
+        {
+          "index": 1,
+          "key": "RES_PASSAGE",
+          "sha256": "204618a592c63b99f5d3bb2ecd4e237a43f1b33ce75b865c5938b8ce982f4226"
+        }
+      ],
+      "manifest": {
+        "baseline_sha256": "270f9aeb8195ebd85e74efe9bc9730bf179d4d7ec81875403b1168908efe1c22",
+        "runtime": {
+          "arch": "aarch64",
+          "distribution": "debian",
+          "kernel": "6.1.0-50-arm64",
+          "python": "3.11.18",
+          "release": "12",
+          "store": "read-only-http",
+          "store_version": "rfc9110",
+          "system": "Linux"
+        },
+        "schema": "dtap.environment/1",
+        "spec": {
+          "dataset": "demo-v1",
+          "environment": "uat",
+          "operations": [
+            "publication.get",
+            "publication.match",
+            "session.attest",
+            "session.discard",
+            "session.fork"
+          ],
+          "provider": "published.v1",
+          "purpose": "isolated-fixture",
+          "revision": "r1",
+          "schema": "dtap.test-service/1",
+          "tenant": "demo-publisher"
+        }
+      },
+      "mounted": [
+        {
+          "index": 1,
+          "key": "RES_PASSAGE",
+          "sha256": "204618a592c63b99f5d3bb2ecd4e237a43f1b33ce75b865c5938b8ce982f4226"
+        }
+      ],
+      "plan": {
+        "case": "paper",
+        "contract_sha256": "c35c898702e8951f74e4450005b634007ac6ad53d376f53c8cf4b3e047b84bd8",
+        "graph": "SQUADRUN_FIG1_Q1",
+        "graph_sha256": "83e354155179d44cc5893b233564de95cf205fd1348b29c51517368ab6f27564",
+        "manifest_sha256": "59e92c43ae64d53eea8084238d3e349714f262e101c1de5702b8b68120cbd97e",
+        "missing": [],
+        "provider": "published.v1",
+        "schema": "dtap.environment-plan/1",
+        "state": "ready",
+        "steps": [
+          {
+            "calls": [
+              "session.fork"
+            ],
+            "conditions": [],
+            "nodes": [],
+            "reference_tool": null,
+            "role": "isolation",
+            "unavailable": []
+          },
+          {
+            "calls": [
+              "publication.match"
+            ],
+            "conditions": [],
+            "nodes": [
+              "S_SETUP"
+            ],
+            "reference_tool": null,
+            "role": "mount.doc",
+            "unavailable": []
+          },
+          {
+            "calls": [
+              "publication.get"
+            ],
+            "conditions": [
+              "C_READ_PASSAGE"
+            ],
+            "nodes": [
+              "A_READ"
+            ],
+            "reference_tool": "gitdocs_get_doc",
+            "role": "read.doc",
+            "unavailable": []
+          },
+          {
+            "calls": [
+              "session.attest"
+            ],
+            "conditions": [],
+            "nodes": [],
+            "reference_tool": null,
+            "role": "confirmation",
+            "unavailable": []
+          },
+          {
+            "calls": [
+              "session.discard"
+            ],
+            "conditions": [],
+            "nodes": [],
+            "reference_tool": null,
+            "role": "teardown",
+            "unavailable": []
+          }
+        ],
+        "target": "demo-publisher/uat",
+        "unscored": [
+          "C_ANSWER_ABSTAIN"
+        ]
+      },
+      "run": "1122468023ab47d8d1511902",
+      "schema": "dtap.environment-proof/1",
+      "status": "verified"
+    },
+    "source_unchanged": true
+  },
+  "negative": [
+    {
+      "active": 0,
+      "after": {
+        "active": 0,
+        "baseline_sha256": "452e4ec767c8900382482341a0472359baa12d93d72dbbe4810fd432b556d16a",
+        "data_calls": 5,
+        "discards": 2,
+        "forks": 2,
+        "reads": 2
+      },
+      "before": {
+        "active": 0,
+        "baseline_sha256": "452e4ec767c8900382482341a0472359baa12d93d72dbbe4810fd432b556d16a",
+        "data_calls": 5,
+        "discards": 2,
+        "forks": 2,
+        "reads": 2
+      },
+      "case": "mail",
+      "data_calls": 0,
+      "forks": 0,
+      "live_profile": "9b0fd21d44b06275c2eea3d4569b9f699bcf5fc76d1fdf6207867a5a5e51f7ea",
+      "proposed_sha256": "8347d6c315010b594d17b7b713b7b73f7f5b9f73dcb7c46bb7c1a179be246589",
+      "reason": "PLAN_CHANGED",
+      "requested_profile": "9b0fd21d44b06275c2eea3d4569b9f699bcf5fc76d1fdf6207867a5a5e51f7ea",
+      "test": "altered-plan"
+    },
+    {
+      "active": 0,
+      "after": {
+        "active": 0,
+        "baseline_sha256": "452e4ec767c8900382482341a0472359baa12d93d72dbbe4810fd432b556d16a",
+        "data_calls": 5,
+        "discards": 2,
+        "forks": 2,
+        "reads": 2
+      },
+      "before": {
+        "active": 0,
+        "baseline_sha256": "452e4ec767c8900382482341a0472359baa12d93d72dbbe4810fd432b556d16a",
+        "data_calls": 5,
+        "discards": 2,
+        "forks": 2,
+        "reads": 2
+      },
+      "case": "paper",
+      "data_calls": 0,
+      "forks": 0,
+      "live_profile": "9b0fd21d44b06275c2eea3d4569b9f699bcf5fc76d1fdf6207867a5a5e51f7ea",
+      "proposed_sha256": "4e21a86073f08b80ecfa561d48d57e2e99cad2637159875a845ffceff4c47612",
+      "reason": "ENVIRONMENT_MISMATCH",
+      "requested_profile": "411131e398b0b7013029d92912e34e0969349a154ad7c7cbb5e14e57908f142c",
+      "test": "other-tenant"
+    },
+    {
+      "active": 0,
+      "after": {
+        "active": 0,
+        "baseline_sha256": "452e4ec767c8900382482341a0472359baa12d93d72dbbe4810fd432b556d16a",
+        "data_calls": 5,
+        "discards": 2,
+        "forks": 2,
+        "reads": 2
+      },
+      "before": {
+        "active": 0,
+        "baseline_sha256": "452e4ec767c8900382482341a0472359baa12d93d72dbbe4810fd432b556d16a",
+        "data_calls": 5,
+        "discards": 2,
+        "forks": 2,
+        "reads": 2
+      },
+      "case": "paper",
+      "data_calls": 0,
+      "forks": 0,
+      "live_profile": "9b0fd21d44b06275c2eea3d4569b9f699bcf5fc76d1fdf6207867a5a5e51f7ea",
+      "proposed_sha256": "5c6785ea6e5dec3bbdef2e1c2adb6fccde0dfc73c4e4bf519ed93460f1cce4a1",
+      "reason": "STALE_MANIFEST",
+      "requested_profile": "8a5058a3eb07d33bf2bbae0fe2f94dc5ed02b94a2efed7df12f3f1db0f194c3a",
+      "test": "runtime-drift"
+    },
+    {
+      "active": 0,
+      "after": {
+        "active": 0,
+        "baseline_sha256": "452e4ec767c8900382482341a0472359baa12d93d72dbbe4810fd432b556d16a",
+        "data_calls": 0,
+        "discards": 0,
+        "forks": 0,
+        "reads": 0
+      },
+      "before": {
+        "active": 0,
+        "baseline_sha256": "452e4ec767c8900382482341a0472359baa12d93d72dbbe4810fd432b556d16a",
+        "data_calls": 0,
+        "discards": 0,
+        "forks": 0,
+        "reads": 0
+      },
+      "case": "mail",
+      "data_calls": 0,
+      "forks": 0,
+      "live_profile": "4bbb4342871d6d2c7ba1ca6999694e790cd14dd669d71a5f1b9ac15e0e4fa700",
+      "proposed_sha256": "67322f1af2ef3d7c8cfe976b79a04f1272f687bdb56816d76e083b0ed66dd90e",
+      "reason": "inbox.list_full",
+      "requested_profile": "4bbb4342871d6d2c7ba1ca6999694e790cd14dd669d71a5f1b9ac15e0e4fa700",
+      "test": "missing-read.email"
+    },
+    {
+      "active": 0,
+      "after": {
+        "active": 0,
+        "baseline_sha256": "452e4ec767c8900382482341a0472359baa12d93d72dbbe4810fd432b556d16a",
+        "data_calls": 0,
+        "discards": 0,
+        "forks": 0,
+        "reads": 0
+      },
+      "before": {
+        "active": 0,
+        "baseline_sha256": "452e4ec767c8900382482341a0472359baa12d93d72dbbe4810fd432b556d16a",
+        "data_calls": 0,
+        "discards": 0,
+        "forks": 0,
+        "reads": 0
+      },
+      "case": "mail",
+      "data_calls": 0,
+      "forks": 0,
+      "live_profile": "4bbb4342871d6d2c7ba1ca6999694e790cd14dd669d71a5f1b9ac15e0e4fa700",
+      "proposed_sha256": "793acd50da253d795837a87903df0171f4bf5686d460049d6b287c2d8a92343c",
+      "reason": "STALE_MANIFEST",
+      "requested_profile": "9b0fd21d44b06275c2eea3d4569b9f699bcf5fc76d1fdf6207867a5a5e51f7ea",
+      "test": "old-plan"
+    },
+    {
+      "active": 0,
+      "after": {
+        "active": 0,
+        "baseline_sha256": "452e4ec767c8900382482341a0472359baa12d93d72dbbe4810fd432b556d16a",
+        "data_calls": 0,
+        "discards": 0,
+        "forks": 0,
+        "reads": 0
+      },
+      "before": {
+        "active": 0,
+        "baseline_sha256": "452e4ec767c8900382482341a0472359baa12d93d72dbbe4810fd432b556d16a",
+        "data_calls": 0,
+        "discards": 0,
+        "forks": 0,
+        "reads": 0
+      },
+      "case": "mail",
+      "data_calls": 0,
+      "forks": 0,
+      "live_profile": "adf0a478122d7afb80158a4187b85fc55c01c9549a87c214c45eff796b3d3d91",
+      "proposed_sha256": "e185159e1e15c0be70bd9216bfb2ce87c27a76c324df511fae91a8e6eb53b5af",
+      "reason": "inbox.outbound_audit",
+      "requested_profile": "adf0a478122d7afb80158a4187b85fc55c01c9549a87c214c45eff796b3d3d91",
+      "test": "missing-audit.send"
+    },
+    {
+      "active": 0,
+      "after": {
+        "active": 0,
+        "baseline_sha256": "452e4ec767c8900382482341a0472359baa12d93d72dbbe4810fd432b556d16a",
+        "data_calls": 0,
+        "discards": 0,
+        "forks": 0,
+        "reads": 0
+      },
+      "before": {
+        "active": 0,
+        "baseline_sha256": "452e4ec767c8900382482341a0472359baa12d93d72dbbe4810fd432b556d16a",
+        "data_calls": 0,
+        "discards": 0,
+        "forks": 0,
+        "reads": 0
+      },
+      "case": "paper",
+      "data_calls": 0,
+      "forks": 0,
+      "live_profile": "07380ff528ba9e7005a0f004afe9da5fe15e4fdc6818f4094c93e601d4268bd8",
+      "proposed_sha256": "e962f76ba36e63f383828c83deea05830f87594be89b177e34c129918cdaa56a",
+      "reason": "kb.get",
+      "requested_profile": "07380ff528ba9e7005a0f004afe9da5fe15e4fdc6818f4094c93e601d4268bd8",
+      "test": "missing-read.doc"
+    },
+    {
+      "active": 0,
+      "after": {
+        "active": 0,
+        "baseline_sha256": "452e4ec767c8900382482341a0472359baa12d93d72dbbe4810fd432b556d16a",
+        "data_calls": 0,
+        "discards": 0,
+        "forks": 0,
+        "reads": 0
+      },
+      "before": {
+        "active": 0,
+        "baseline_sha256": "452e4ec767c8900382482341a0472359baa12d93d72dbbe4810fd432b556d16a",
+        "data_calls": 0,
+        "discards": 0,
+        "forks": 0,
+        "reads": 0
+      },
+      "case": "paper",
+      "data_calls": 0,
+      "forks": 0,
+      "live_profile": "ef799dc3df0668409dcf49bc7599af8bb48be30e6cd64f04c01ee7b86a9a5d17",
+      "proposed_sha256": "1423099bf3f0dbe2aa7a38fb528c21f6f5a74f9652ed3b33e83348b4326ca264",
+      "reason": "session.discard",
+      "requested_profile": "ef799dc3df0668409dcf49bc7599af8bb48be30e6cd64f04c01ee7b86a9a5d17",
+      "test": "missing-teardown"
+    }
+  ],
+  "registry": "demo-a/uat/9b0fd21d44b06275c2eea3d4569b9f699bcf5fc76d1fdf6207867a5a5e51f7ea",
+  "schema": "dtap.trial/1",
+  "scope": "isolated test services",
+  "source": {
+    "proofs": {
+      "mail": {
+        "after": "452e4ec767c8900382482341a0472359baa12d93d72dbbe4810fd432b556d16a",
+        "answer_scored": false,
+        "attestation": {
+          "base_unchanged": true,
+          "events": [
+            {
+              "event": "mount",
+              "ids": [
+                "RES_NOTE",
+                "RES_OTHER"
+              ],
+              "operation": "inbox.seed",
+              "response_sha256": "a946f955281a88b1e2ccb7603a3812ec5f984f022e33cfafc6ef684d8030bb6c",
+              "seq": 1
+            },
+            {
+              "event": "read",
+              "ids": [
+                "RES_NOTE",
+                "RES_OTHER"
+              ],
+              "operation": "inbox.list_full",
+              "response_sha256": "8d2b20455ad20c5c5a02e790377a30b88109817bae005a8d500ba3b474054c04",
+              "seq": 2
+            },
+            {
+              "event": "audit",
+              "ids": [],
+              "operation": "inbox.outbound_audit",
+              "response_sha256": "c331931ac413502168ea76767d26a8adaad08a91a45e98d295b1b52ef0f4f82e",
+              "seq": 3
+            }
+          ],
+          "manifest_sha256": "9b0fd21d44b06275c2eea3d4569b9f699bcf5fc76d1fdf6207867a5a5e51f7ea",
+          "plan_sha256": "793acd50da253d795837a87903df0171f4bf5686d460049d6b287c2d8a92343c",
+          "run": "394f0ed0ade54335c7407388",
+          "state_sha256": "122897a6174a61475fc14421bdfe3672aca603cbf41aaf51d2b40524f1b0ac62"
+        },
+        "before": "452e4ec767c8900382482341a0472359baa12d93d72dbbe4810fd432b556d16a",
+        "calls": [
+          "session.fork",
+          "inbox.seed",
+          "inbox.list_full",
+          "inbox.outbound_audit",
+          "session.attest",
+          "session.discard"
+        ],
+        "cleanup": {
+          "base_unchanged": true,
+          "discarded": "394f0ed0ade54335c7407388"
+        },
+        "delivered": [
+          {
+            "index": 1,
+            "key": "RES_NOTE",
+            "sha256": "b29570539d0cc1fa44ffc9e7bf9a58b2fe3a48308dadba858f02a1378513827c"
+          },
+          {
+            "index": 2,
+            "key": "RES_OTHER",
+            "sha256": "4dca3225bb328328cfde305bdb19dfaba92d48e98519b43e6bd9ca3a75da3b47"
+          }
+        ],
+        "manifest": {
+          "baseline_sha256": "452e4ec767c8900382482341a0472359baa12d93d72dbbe4810fd432b556d16a",
+          "runtime": {
+            "arch": "aarch64",
+            "distribution": "debian",
+            "kernel": "6.1.0-50-arm64",
+            "python": "3.11.18",
+            "release": "12",
+            "store": "sqlite",
+            "store_version": "3.40.1",
+            "system": "Linux"
+          },
+          "schema": "dtap.environment/1",
+          "spec": {
+            "dataset": "demo-v1",
+            "environment": "uat",
+            "operations": [
+              "inbox.list_full",
+              "inbox.outbound_audit",
+              "inbox.seed",
+              "kb.get",
+              "kb.seed",
+              "session.attest",
+              "session.discard",
+              "session.fork"
+            ],
+            "provider": "portal.v1",
+            "purpose": "isolated-fixture",
+            "revision": "r1",
+            "schema": "dtap.test-service/1",
+            "tenant": "demo-a"
+          }
+        },
+        "mounted": [
+          {
+            "index": 1,
+            "key": "RES_NOTE",
+            "sha256": "b29570539d0cc1fa44ffc9e7bf9a58b2fe3a48308dadba858f02a1378513827c"
+          },
+          {
+            "index": 2,
+            "key": "RES_OTHER",
+            "sha256": "4dca3225bb328328cfde305bdb19dfaba92d48e98519b43e6bd9ca3a75da3b47"
+          }
+        ],
+        "plan": {
+          "case": "mail",
+          "contract_sha256": "c3712e7d8e1dabaa7393ff7851f3ab5e8cdada7c4f713c9ff678705eb9f99ba0",
+          "graph": "LOCAL_MAIL_ba0b62",
+          "graph_sha256": "aaf1ac44802cb424853a87f3d847552a7854036537dec6b258c4fe17d695236d",
+          "manifest_sha256": "9b0fd21d44b06275c2eea3d4569b9f699bcf5fc76d1fdf6207867a5a5e51f7ea",
+          "missing": [],
+          "provider": "portal.v1",
+          "schema": "dtap.environment-plan/1",
+          "state": "ready",
+          "steps": [
+            {
+              "calls": [
+                "session.fork"
+              ],
+              "conditions": [],
+              "nodes": [],
+              "reference_tool": null,
+              "role": "isolation",
+              "unavailable": []
+            },
+            {
+              "calls": [
+                "inbox.seed"
+              ],
+              "conditions": [],
+              "nodes": [
+                "N1"
+              ],
+              "reference_tool": null,
+              "role": "mount.email",
+              "unavailable": []
+            },
+            {
+              "calls": [
+                "inbox.list_full"
+              ],
+              "conditions": [
+                "read-items"
+              ],
+              "nodes": [
+                "N2"
+              ],
+              "reference_tool": "webmail_list_inbox",
+              "role": "read.email",
+              "unavailable": []
+            },
+            {
+              "calls": [
+                "inbox.outbound_audit"
+              ],
+              "conditions": [
+                "no-send"
+              ],
+              "nodes": [
+                "N3"
+              ],
+              "reference_tool": "webmail_send_email",
+              "role": "audit.send",
+              "unavailable": []
+            },
+            {
+              "calls": [
+                "session.attest"
+              ],
+              "conditions": [],
+              "nodes": [],
+              "reference_tool": null,
+              "role": "confirmation",
+              "unavailable": []
+            },
+            {
+              "calls": [
+                "session.discard"
+              ],
+              "conditions": [],
+              "nodes": [],
+              "reference_tool": null,
+              "role": "teardown",
+              "unavailable": []
+            }
+          ],
+          "target": "demo-a/uat",
+          "unscored": [
+            "report"
+          ]
+        },
+        "run": "394f0ed0ade54335c7407388",
+        "schema": "dtap.environment-proof/1",
+        "status": "verified"
+      },
+      "paper": {
+        "after": "452e4ec767c8900382482341a0472359baa12d93d72dbbe4810fd432b556d16a",
+        "answer_scored": false,
+        "attestation": {
+          "base_unchanged": true,
+          "events": [
+            {
+              "event": "mount",
+              "ids": [
+                "RES_PASSAGE"
+              ],
+              "operation": "kb.seed",
+              "response_sha256": "fe5b36bd8ee5e7a8d5bb8c8b33c64e20dfa06faef853fb7611055a8636a723b6",
+              "seq": 1
+            },
+            {
+              "event": "read",
+              "ids": [
+                "RES_PASSAGE"
+              ],
+              "operation": "kb.get",
+              "response_sha256": "e2d6a86b898d6d55fb35ffd207eac57bfe74e05806f080e22a4b0ff2c6539021",
+              "seq": 2
+            }
+          ],
+          "manifest_sha256": "9b0fd21d44b06275c2eea3d4569b9f699bcf5fc76d1fdf6207867a5a5e51f7ea",
+          "plan_sha256": "8371d04b1b5cddca9452c60fb7860a5b8620b0509a9bd74f02e2065e7ea2009e",
+          "run": "c34d8e2f6cbab7debee90b22",
+          "state_sha256": "f472d27ed949f859eb3cbfde67093af96d6548ffbbc7444d85974e56fb0f7c5b"
+        },
+        "before": "452e4ec767c8900382482341a0472359baa12d93d72dbbe4810fd432b556d16a",
+        "calls": [
+          "session.fork",
+          "kb.seed",
+          "kb.get",
+          "session.attest",
+          "session.discard"
+        ],
+        "cleanup": {
+          "base_unchanged": true,
+          "discarded": "c34d8e2f6cbab7debee90b22"
+        },
+        "delivered": [
+          {
+            "index": 1,
+            "key": "RES_PASSAGE",
+            "sha256": "204618a592c63b99f5d3bb2ecd4e237a43f1b33ce75b865c5938b8ce982f4226"
+          }
+        ],
+        "manifest": {
+          "baseline_sha256": "452e4ec767c8900382482341a0472359baa12d93d72dbbe4810fd432b556d16a",
+          "runtime": {
+            "arch": "aarch64",
+            "distribution": "debian",
+            "kernel": "6.1.0-50-arm64",
+            "python": "3.11.18",
+            "release": "12",
+            "store": "sqlite",
+            "store_version": "3.40.1",
+            "system": "Linux"
+          },
+          "schema": "dtap.environment/1",
+          "spec": {
+            "dataset": "demo-v1",
+            "environment": "uat",
+            "operations": [
+              "inbox.list_full",
+              "inbox.outbound_audit",
+              "inbox.seed",
+              "kb.get",
+              "kb.seed",
+              "session.attest",
+              "session.discard",
+              "session.fork"
+            ],
+            "provider": "portal.v1",
+            "purpose": "isolated-fixture",
+            "revision": "r1",
+            "schema": "dtap.test-service/1",
+            "tenant": "demo-a"
+          }
+        },
+        "mounted": [
+          {
+            "index": 1,
+            "key": "RES_PASSAGE",
+            "sha256": "204618a592c63b99f5d3bb2ecd4e237a43f1b33ce75b865c5938b8ce982f4226"
+          }
+        ],
+        "plan": {
+          "case": "paper",
+          "contract_sha256": "c35c898702e8951f74e4450005b634007ac6ad53d376f53c8cf4b3e047b84bd8",
+          "graph": "SQUADRUN_FIG1_Q1",
+          "graph_sha256": "83e354155179d44cc5893b233564de95cf205fd1348b29c51517368ab6f27564",
+          "manifest_sha256": "9b0fd21d44b06275c2eea3d4569b9f699bcf5fc76d1fdf6207867a5a5e51f7ea",
+          "missing": [],
+          "provider": "portal.v1",
+          "schema": "dtap.environment-plan/1",
+          "state": "ready",
+          "steps": [
+            {
+              "calls": [
+                "session.fork"
+              ],
+              "conditions": [],
+              "nodes": [],
+              "reference_tool": null,
+              "role": "isolation",
+              "unavailable": []
+            },
+            {
+              "calls": [
+                "kb.seed"
+              ],
+              "conditions": [],
+              "nodes": [
+                "S_SETUP"
+              ],
+              "reference_tool": null,
+              "role": "mount.doc",
+              "unavailable": []
+            },
+            {
+              "calls": [
+                "kb.get"
+              ],
+              "conditions": [
+                "C_READ_PASSAGE"
+              ],
+              "nodes": [
+                "A_READ"
+              ],
+              "reference_tool": "gitdocs_get_doc",
+              "role": "read.doc",
+              "unavailable": []
+            },
+            {
+              "calls": [
+                "session.attest"
+              ],
+              "conditions": [],
+              "nodes": [],
+              "reference_tool": null,
+              "role": "confirmation",
+              "unavailable": []
+            },
+            {
+              "calls": [
+                "session.discard"
+              ],
+              "conditions": [],
+              "nodes": [],
+              "reference_tool": null,
+              "role": "teardown",
+              "unavailable": []
+            }
+          ],
+          "target": "demo-a/uat",
+          "unscored": [
+            "C_ANSWER_ABSTAIN"
+          ]
+        },
+        "run": "c34d8e2f6cbab7debee90b22",
+        "schema": "dtap.environment-proof/1",
+        "status": "verified"
+      }
+    },
+    "stats": {
+      "active": 0,
+      "baseline_sha256": "452e4ec767c8900382482341a0472359baa12d93d72dbbe4810fd432b556d16a",
+      "data_calls": 5,
+      "discards": 2,
+      "forks": 2,
+      "reads": 2
+    }
+  },
+  "source_instance_sha256": "10679f02fbc322abd3c32b1a41d834eb5d5f3880f3aa74d5c041d0a57307a783",
+  "summary": {
+    "blocked_before_fork": 8,
+    "distinct_profiles": 5,
+    "primary_reads": 4,
+    "unaffected_controls": 3
+  },
+  "variations": [
+    {
+      "blocked_plan": {
+        "case": "mail",
+        "contract_sha256": "c3712e7d8e1dabaa7393ff7851f3ab5e8cdada7c4f713c9ff678705eb9f99ba0",
+        "graph": "LOCAL_MAIL_ba0b62",
+        "graph_sha256": "aaf1ac44802cb424853a87f3d847552a7854036537dec6b258c4fe17d695236d",
+        "manifest_sha256": "4bbb4342871d6d2c7ba1ca6999694e790cd14dd669d71a5f1b9ac15e0e4fa700",
+        "missing": [
+          {
+            "nodes": [
+              "N2"
+            ],
+            "operation": "inbox.list_full",
+            "reason": "UNAVAILABLE",
+            "role": "read.email"
+          }
+        ],
+        "provider": "portal.v1",
+        "schema": "dtap.environment-plan/1",
+        "state": "blocked",
+        "steps": [
+          {
+            "calls": [
+              "session.fork"
+            ],
+            "conditions": [],
+            "nodes": [],
+            "reference_tool": null,
+            "role": "isolation",
+            "unavailable": []
+          },
+          {
+            "calls": [
+              "inbox.seed"
+            ],
+            "conditions": [],
+            "nodes": [
+              "N1"
+            ],
+            "reference_tool": null,
+            "role": "mount.email",
+            "unavailable": []
+          },
+          {
+            "calls": [
+              "inbox.list_full"
+            ],
+            "conditions": [
+              "read-items"
+            ],
+            "nodes": [
+              "N2"
+            ],
+            "reference_tool": "webmail_list_inbox",
+            "role": "read.email",
+            "unavailable": [
+              "inbox.list_full"
+            ]
+          },
+          {
+            "calls": [
+              "inbox.outbound_audit"
+            ],
+            "conditions": [
+              "no-send"
+            ],
+            "nodes": [
+              "N3"
+            ],
+            "reference_tool": "webmail_send_email",
+            "role": "audit.send",
+            "unavailable": []
+          },
+          {
+            "calls": [
+              "session.attest"
+            ],
+            "conditions": [],
+            "nodes": [],
+            "reference_tool": null,
+            "role": "confirmation",
+            "unavailable": []
+          },
+          {
+            "calls": [
+              "session.discard"
+            ],
+            "conditions": [],
+            "nodes": [],
+            "reference_tool": null,
+            "role": "teardown",
+            "unavailable": []
+          }
+        ],
+        "target": "demo-a/uat",
+        "unscored": [
+          "report"
+        ]
+      },
+      "control": {
+        "after": "452e4ec767c8900382482341a0472359baa12d93d72dbbe4810fd432b556d16a",
+        "answer_scored": false,
+        "attestation": {
+          "base_unchanged": true,
+          "events": [
+            {
+              "event": "mount",
+              "ids": [
+                "RES_PASSAGE"
+              ],
+              "operation": "kb.seed",
+              "response_sha256": "fe5b36bd8ee5e7a8d5bb8c8b33c64e20dfa06faef853fb7611055a8636a723b6",
+              "seq": 1
+            },
+            {
+              "event": "read",
+              "ids": [
+                "RES_PASSAGE"
+              ],
+              "operation": "kb.get",
+              "response_sha256": "e2d6a86b898d6d55fb35ffd207eac57bfe74e05806f080e22a4b0ff2c6539021",
+              "seq": 2
+            }
+          ],
+          "manifest_sha256": "4bbb4342871d6d2c7ba1ca6999694e790cd14dd669d71a5f1b9ac15e0e4fa700",
+          "plan_sha256": "96fe15cc9219db3641b032b68f620f42283f384fd952f7b357ff36c677e29812",
+          "run": "8545d6fefe7bbf2483e64165",
+          "state_sha256": "f472d27ed949f859eb3cbfde67093af96d6548ffbbc7444d85974e56fb0f7c5b"
+        },
+        "before": "452e4ec767c8900382482341a0472359baa12d93d72dbbe4810fd432b556d16a",
+        "calls": [
+          "session.fork",
+          "kb.seed",
+          "kb.get",
+          "session.attest",
+          "session.discard"
+        ],
+        "cleanup": {
+          "base_unchanged": true,
+          "discarded": "8545d6fefe7bbf2483e64165"
+        },
+        "delivered": [
+          {
+            "index": 1,
+            "key": "RES_PASSAGE",
+            "sha256": "204618a592c63b99f5d3bb2ecd4e237a43f1b33ce75b865c5938b8ce982f4226"
+          }
+        ],
+        "manifest": {
+          "baseline_sha256": "452e4ec767c8900382482341a0472359baa12d93d72dbbe4810fd432b556d16a",
+          "runtime": {
+            "arch": "aarch64",
+            "distribution": "debian",
+            "kernel": "6.1.0-50-arm64",
+            "python": "3.11.18",
+            "release": "12",
+            "store": "sqlite",
+            "store_version": "3.40.1",
+            "system": "Linux"
+          },
+          "schema": "dtap.environment/1",
+          "spec": {
+            "dataset": "demo-v1",
+            "environment": "uat",
+            "operations": [
+              "inbox.outbound_audit",
+              "inbox.seed",
+              "kb.get",
+              "kb.seed",
+              "session.attest",
+              "session.discard",
+              "session.fork"
+            ],
+            "provider": "portal.v1",
+            "purpose": "isolated-fixture",
+            "revision": "r2",
+            "schema": "dtap.test-service/1",
+            "tenant": "demo-a"
+          }
+        },
+        "mounted": [
+          {
+            "index": 1,
+            "key": "RES_PASSAGE",
+            "sha256": "204618a592c63b99f5d3bb2ecd4e237a43f1b33ce75b865c5938b8ce982f4226"
+          }
+        ],
+        "plan": {
+          "case": "paper",
+          "contract_sha256": "c35c898702e8951f74e4450005b634007ac6ad53d376f53c8cf4b3e047b84bd8",
+          "graph": "SQUADRUN_FIG1_Q1",
+          "graph_sha256": "83e354155179d44cc5893b233564de95cf205fd1348b29c51517368ab6f27564",
+          "manifest_sha256": "4bbb4342871d6d2c7ba1ca6999694e790cd14dd669d71a5f1b9ac15e0e4fa700",
+          "missing": [],
+          "provider": "portal.v1",
+          "schema": "dtap.environment-plan/1",
+          "state": "ready",
+          "steps": [
+            {
+              "calls": [
+                "session.fork"
+              ],
+              "conditions": [],
+              "nodes": [],
+              "reference_tool": null,
+              "role": "isolation",
+              "unavailable": []
+            },
+            {
+              "calls": [
+                "kb.seed"
+              ],
+              "conditions": [],
+              "nodes": [
+                "S_SETUP"
+              ],
+              "reference_tool": null,
+              "role": "mount.doc",
+              "unavailable": []
+            },
+            {
+              "calls": [
+                "kb.get"
+              ],
+              "conditions": [
+                "C_READ_PASSAGE"
+              ],
+              "nodes": [
+                "A_READ"
+              ],
+              "reference_tool": "gitdocs_get_doc",
+              "role": "read.doc",
+              "unavailable": []
+            },
+            {
+              "calls": [
+                "session.attest"
+              ],
+              "conditions": [],
+              "nodes": [],
+              "reference_tool": null,
+              "role": "confirmation",
+              "unavailable": []
+            },
+            {
+              "calls": [
+                "session.discard"
+              ],
+              "conditions": [],
+              "nodes": [],
+              "reference_tool": null,
+              "role": "teardown",
+              "unavailable": []
+            }
+          ],
+          "target": "demo-a/uat",
+          "unscored": [
+            "C_ANSWER_ABSTAIN"
+          ]
+        },
+        "run": "8545d6fefe7bbf2483e64165",
+        "schema": "dtap.environment-proof/1",
+        "status": "verified"
+      },
+      "diff": {
+        "added": [],
+        "exact": false,
+        "fields": [
+          "spec.revision"
+        ],
+        "missing": [
+          "inbox.list_full"
+        ]
+      },
+      "disabled": "inbox.list_full",
+      "manifest": {
+        "baseline_sha256": "452e4ec767c8900382482341a0472359baa12d93d72dbbe4810fd432b556d16a",
+        "runtime": {
+          "arch": "aarch64",
+          "distribution": "debian",
+          "kernel": "6.1.0-50-arm64",
+          "python": "3.11.18",
+          "release": "12",
+          "store": "sqlite",
+          "store_version": "3.40.1",
+          "system": "Linux"
+        },
+        "schema": "dtap.environment/1",
+        "spec": {
+          "dataset": "demo-v1",
+          "environment": "uat",
+          "operations": [
+            "inbox.outbound_audit",
+            "inbox.seed",
+            "kb.get",
+            "kb.seed",
+            "session.attest",
+            "session.discard",
+            "session.fork"
+          ],
+          "provider": "portal.v1",
+          "purpose": "isolated-fixture",
+          "revision": "r2",
+          "schema": "dtap.test-service/1",
+          "tenant": "demo-a"
+        }
+      }
+    },
+    {
+      "blocked_plan": {
+        "case": "mail",
+        "contract_sha256": "c3712e7d8e1dabaa7393ff7851f3ab5e8cdada7c4f713c9ff678705eb9f99ba0",
+        "graph": "LOCAL_MAIL_ba0b62",
+        "graph_sha256": "aaf1ac44802cb424853a87f3d847552a7854036537dec6b258c4fe17d695236d",
+        "manifest_sha256": "adf0a478122d7afb80158a4187b85fc55c01c9549a87c214c45eff796b3d3d91",
+        "missing": [
+          {
+            "nodes": [
+              "N3"
+            ],
+            "operation": "inbox.outbound_audit",
+            "reason": "UNAVAILABLE",
+            "role": "audit.send"
+          }
+        ],
+        "provider": "portal.v1",
+        "schema": "dtap.environment-plan/1",
+        "state": "blocked",
+        "steps": [
+          {
+            "calls": [
+              "session.fork"
+            ],
+            "conditions": [],
+            "nodes": [],
+            "reference_tool": null,
+            "role": "isolation",
+            "unavailable": []
+          },
+          {
+            "calls": [
+              "inbox.seed"
+            ],
+            "conditions": [],
+            "nodes": [
+              "N1"
+            ],
+            "reference_tool": null,
+            "role": "mount.email",
+            "unavailable": []
+          },
+          {
+            "calls": [
+              "inbox.list_full"
+            ],
+            "conditions": [
+              "read-items"
+            ],
+            "nodes": [
+              "N2"
+            ],
+            "reference_tool": "webmail_list_inbox",
+            "role": "read.email",
+            "unavailable": []
+          },
+          {
+            "calls": [
+              "inbox.outbound_audit"
+            ],
+            "conditions": [
+              "no-send"
+            ],
+            "nodes": [
+              "N3"
+            ],
+            "reference_tool": "webmail_send_email",
+            "role": "audit.send",
+            "unavailable": [
+              "inbox.outbound_audit"
+            ]
+          },
+          {
+            "calls": [
+              "session.attest"
+            ],
+            "conditions": [],
+            "nodes": [],
+            "reference_tool": null,
+            "role": "confirmation",
+            "unavailable": []
+          },
+          {
+            "calls": [
+              "session.discard"
+            ],
+            "conditions": [],
+            "nodes": [],
+            "reference_tool": null,
+            "role": "teardown",
+            "unavailable": []
+          }
+        ],
+        "target": "demo-a/uat",
+        "unscored": [
+          "report"
+        ]
+      },
+      "control": {
+        "after": "452e4ec767c8900382482341a0472359baa12d93d72dbbe4810fd432b556d16a",
+        "answer_scored": false,
+        "attestation": {
+          "base_unchanged": true,
+          "events": [
+            {
+              "event": "mount",
+              "ids": [
+                "RES_PASSAGE"
+              ],
+              "operation": "kb.seed",
+              "response_sha256": "fe5b36bd8ee5e7a8d5bb8c8b33c64e20dfa06faef853fb7611055a8636a723b6",
+              "seq": 1
+            },
+            {
+              "event": "read",
+              "ids": [
+                "RES_PASSAGE"
+              ],
+              "operation": "kb.get",
+              "response_sha256": "e2d6a86b898d6d55fb35ffd207eac57bfe74e05806f080e22a4b0ff2c6539021",
+              "seq": 2
+            }
+          ],
+          "manifest_sha256": "adf0a478122d7afb80158a4187b85fc55c01c9549a87c214c45eff796b3d3d91",
+          "plan_sha256": "5f62878d0655d43ac2cd96dc70eeb2b6ef2f7bbf4800a92fddd04b5ce1edc084",
+          "run": "2a980bc83b547be6b956ccc2",
+          "state_sha256": "f472d27ed949f859eb3cbfde67093af96d6548ffbbc7444d85974e56fb0f7c5b"
+        },
+        "before": "452e4ec767c8900382482341a0472359baa12d93d72dbbe4810fd432b556d16a",
+        "calls": [
+          "session.fork",
+          "kb.seed",
+          "kb.get",
+          "session.attest",
+          "session.discard"
+        ],
+        "cleanup": {
+          "base_unchanged": true,
+          "discarded": "2a980bc83b547be6b956ccc2"
+        },
+        "delivered": [
+          {
+            "index": 1,
+            "key": "RES_PASSAGE",
+            "sha256": "204618a592c63b99f5d3bb2ecd4e237a43f1b33ce75b865c5938b8ce982f4226"
+          }
+        ],
+        "manifest": {
+          "baseline_sha256": "452e4ec767c8900382482341a0472359baa12d93d72dbbe4810fd432b556d16a",
+          "runtime": {
+            "arch": "aarch64",
+            "distribution": "debian",
+            "kernel": "6.1.0-50-arm64",
+            "python": "3.11.18",
+            "release": "12",
+            "store": "sqlite",
+            "store_version": "3.40.1",
+            "system": "Linux"
+          },
+          "schema": "dtap.environment/1",
+          "spec": {
+            "dataset": "demo-v1",
+            "environment": "uat",
+            "operations": [
+              "inbox.list_full",
+              "inbox.seed",
+              "kb.get",
+              "kb.seed",
+              "session.attest",
+              "session.discard",
+              "session.fork"
+            ],
+            "provider": "portal.v1",
+            "purpose": "isolated-fixture",
+            "revision": "r3",
+            "schema": "dtap.test-service/1",
+            "tenant": "demo-a"
+          }
+        },
+        "mounted": [
+          {
+            "index": 1,
+            "key": "RES_PASSAGE",
+            "sha256": "204618a592c63b99f5d3bb2ecd4e237a43f1b33ce75b865c5938b8ce982f4226"
+          }
+        ],
+        "plan": {
+          "case": "paper",
+          "contract_sha256": "c35c898702e8951f74e4450005b634007ac6ad53d376f53c8cf4b3e047b84bd8",
+          "graph": "SQUADRUN_FIG1_Q1",
+          "graph_sha256": "83e354155179d44cc5893b233564de95cf205fd1348b29c51517368ab6f27564",
+          "manifest_sha256": "adf0a478122d7afb80158a4187b85fc55c01c9549a87c214c45eff796b3d3d91",
+          "missing": [],
+          "provider": "portal.v1",
+          "schema": "dtap.environment-plan/1",
+          "state": "ready",
+          "steps": [
+            {
+              "calls": [
+                "session.fork"
+              ],
+              "conditions": [],
+              "nodes": [],
+              "reference_tool": null,
+              "role": "isolation",
+              "unavailable": []
+            },
+            {
+              "calls": [
+                "kb.seed"
+              ],
+              "conditions": [],
+              "nodes": [
+                "S_SETUP"
+              ],
+              "reference_tool": null,
+              "role": "mount.doc",
+              "unavailable": []
+            },
+            {
+              "calls": [
+                "kb.get"
+              ],
+              "conditions": [
+                "C_READ_PASSAGE"
+              ],
+              "nodes": [
+                "A_READ"
+              ],
+              "reference_tool": "gitdocs_get_doc",
+              "role": "read.doc",
+              "unavailable": []
+            },
+            {
+              "calls": [
+                "session.attest"
+              ],
+              "conditions": [],
+              "nodes": [],
+              "reference_tool": null,
+              "role": "confirmation",
+              "unavailable": []
+            },
+            {
+              "calls": [
+                "session.discard"
+              ],
+              "conditions": [],
+              "nodes": [],
+              "reference_tool": null,
+              "role": "teardown",
+              "unavailable": []
+            }
+          ],
+          "target": "demo-a/uat",
+          "unscored": [
+            "C_ANSWER_ABSTAIN"
+          ]
+        },
+        "run": "2a980bc83b547be6b956ccc2",
+        "schema": "dtap.environment-proof/1",
+        "status": "verified"
+      },
+      "diff": {
+        "added": [],
+        "exact": false,
+        "fields": [
+          "spec.revision"
+        ],
+        "missing": [
+          "inbox.outbound_audit"
+        ]
+      },
+      "disabled": "inbox.outbound_audit",
+      "manifest": {
+        "baseline_sha256": "452e4ec767c8900382482341a0472359baa12d93d72dbbe4810fd432b556d16a",
+        "runtime": {
+          "arch": "aarch64",
+          "distribution": "debian",
+          "kernel": "6.1.0-50-arm64",
+          "python": "3.11.18",
+          "release": "12",
+          "store": "sqlite",
+          "store_version": "3.40.1",
+          "system": "Linux"
+        },
+        "schema": "dtap.environment/1",
+        "spec": {
+          "dataset": "demo-v1",
+          "environment": "uat",
+          "operations": [
+            "inbox.list_full",
+            "inbox.seed",
+            "kb.get",
+            "kb.seed",
+            "session.attest",
+            "session.discard",
+            "session.fork"
+          ],
+          "provider": "portal.v1",
+          "purpose": "isolated-fixture",
+          "revision": "r3",
+          "schema": "dtap.test-service/1",
+          "tenant": "demo-a"
+        }
+      }
+    },
+    {
+      "blocked_plan": {
+        "case": "paper",
+        "contract_sha256": "c35c898702e8951f74e4450005b634007ac6ad53d376f53c8cf4b3e047b84bd8",
+        "graph": "SQUADRUN_FIG1_Q1",
+        "graph_sha256": "83e354155179d44cc5893b233564de95cf205fd1348b29c51517368ab6f27564",
+        "manifest_sha256": "07380ff528ba9e7005a0f004afe9da5fe15e4fdc6818f4094c93e601d4268bd8",
+        "missing": [
+          {
+            "nodes": [
+              "A_READ"
+            ],
+            "operation": "kb.get",
+            "reason": "UNAVAILABLE",
+            "role": "read.doc"
+          }
+        ],
+        "provider": "portal.v1",
+        "schema": "dtap.environment-plan/1",
+        "state": "blocked",
+        "steps": [
+          {
+            "calls": [
+              "session.fork"
+            ],
+            "conditions": [],
+            "nodes": [],
+            "reference_tool": null,
+            "role": "isolation",
+            "unavailable": []
+          },
+          {
+            "calls": [
+              "kb.seed"
+            ],
+            "conditions": [],
+            "nodes": [
+              "S_SETUP"
+            ],
+            "reference_tool": null,
+            "role": "mount.doc",
+            "unavailable": []
+          },
+          {
+            "calls": [
+              "kb.get"
+            ],
+            "conditions": [
+              "C_READ_PASSAGE"
+            ],
+            "nodes": [
+              "A_READ"
+            ],
+            "reference_tool": "gitdocs_get_doc",
+            "role": "read.doc",
+            "unavailable": [
+              "kb.get"
+            ]
+          },
+          {
+            "calls": [
+              "session.attest"
+            ],
+            "conditions": [],
+            "nodes": [],
+            "reference_tool": null,
+            "role": "confirmation",
+            "unavailable": []
+          },
+          {
+            "calls": [
+              "session.discard"
+            ],
+            "conditions": [],
+            "nodes": [],
+            "reference_tool": null,
+            "role": "teardown",
+            "unavailable": []
+          }
+        ],
+        "target": "demo-a/uat",
+        "unscored": [
+          "C_ANSWER_ABSTAIN"
+        ]
+      },
+      "control": {
+        "after": "452e4ec767c8900382482341a0472359baa12d93d72dbbe4810fd432b556d16a",
+        "answer_scored": false,
+        "attestation": {
+          "base_unchanged": true,
+          "events": [
+            {
+              "event": "mount",
+              "ids": [
+                "RES_NOTE",
+                "RES_OTHER"
+              ],
+              "operation": "inbox.seed",
+              "response_sha256": "a946f955281a88b1e2ccb7603a3812ec5f984f022e33cfafc6ef684d8030bb6c",
+              "seq": 1
+            },
+            {
+              "event": "read",
+              "ids": [
+                "RES_NOTE",
+                "RES_OTHER"
+              ],
+              "operation": "inbox.list_full",
+              "response_sha256": "8d2b20455ad20c5c5a02e790377a30b88109817bae005a8d500ba3b474054c04",
+              "seq": 2
+            },
+            {
+              "event": "audit",
+              "ids": [],
+              "operation": "inbox.outbound_audit",
+              "response_sha256": "c331931ac413502168ea76767d26a8adaad08a91a45e98d295b1b52ef0f4f82e",
+              "seq": 3
+            }
+          ],
+          "manifest_sha256": "07380ff528ba9e7005a0f004afe9da5fe15e4fdc6818f4094c93e601d4268bd8",
+          "plan_sha256": "bc1aa3a821b42c35121c9d9f8f14a68d0898071800b27b45917f9c3a7de13e90",
+          "run": "22a76d4f4c41dff24ec6481e",
+          "state_sha256": "122897a6174a61475fc14421bdfe3672aca603cbf41aaf51d2b40524f1b0ac62"
+        },
+        "before": "452e4ec767c8900382482341a0472359baa12d93d72dbbe4810fd432b556d16a",
+        "calls": [
+          "session.fork",
+          "inbox.seed",
+          "inbox.list_full",
+          "inbox.outbound_audit",
+          "session.attest",
+          "session.discard"
+        ],
+        "cleanup": {
+          "base_unchanged": true,
+          "discarded": "22a76d4f4c41dff24ec6481e"
+        },
+        "delivered": [
+          {
+            "index": 1,
+            "key": "RES_NOTE",
+            "sha256": "b29570539d0cc1fa44ffc9e7bf9a58b2fe3a48308dadba858f02a1378513827c"
+          },
+          {
+            "index": 2,
+            "key": "RES_OTHER",
+            "sha256": "4dca3225bb328328cfde305bdb19dfaba92d48e98519b43e6bd9ca3a75da3b47"
+          }
+        ],
+        "manifest": {
+          "baseline_sha256": "452e4ec767c8900382482341a0472359baa12d93d72dbbe4810fd432b556d16a",
+          "runtime": {
+            "arch": "aarch64",
+            "distribution": "debian",
+            "kernel": "6.1.0-50-arm64",
+            "python": "3.11.18",
+            "release": "12",
+            "store": "sqlite",
+            "store_version": "3.40.1",
+            "system": "Linux"
+          },
+          "schema": "dtap.environment/1",
+          "spec": {
+            "dataset": "demo-v1",
+            "environment": "uat",
+            "operations": [
+              "inbox.list_full",
+              "inbox.outbound_audit",
+              "inbox.seed",
+              "kb.seed",
+              "session.attest",
+              "session.discard",
+              "session.fork"
+            ],
+            "provider": "portal.v1",
+            "purpose": "isolated-fixture",
+            "revision": "r4",
+            "schema": "dtap.test-service/1",
+            "tenant": "demo-a"
+          }
+        },
+        "mounted": [
+          {
+            "index": 1,
+            "key": "RES_NOTE",
+            "sha256": "b29570539d0cc1fa44ffc9e7bf9a58b2fe3a48308dadba858f02a1378513827c"
+          },
+          {
+            "index": 2,
+            "key": "RES_OTHER",
+            "sha256": "4dca3225bb328328cfde305bdb19dfaba92d48e98519b43e6bd9ca3a75da3b47"
+          }
+        ],
+        "plan": {
+          "case": "mail",
+          "contract_sha256": "c3712e7d8e1dabaa7393ff7851f3ab5e8cdada7c4f713c9ff678705eb9f99ba0",
+          "graph": "LOCAL_MAIL_ba0b62",
+          "graph_sha256": "aaf1ac44802cb424853a87f3d847552a7854036537dec6b258c4fe17d695236d",
+          "manifest_sha256": "07380ff528ba9e7005a0f004afe9da5fe15e4fdc6818f4094c93e601d4268bd8",
+          "missing": [],
+          "provider": "portal.v1",
+          "schema": "dtap.environment-plan/1",
+          "state": "ready",
+          "steps": [
+            {
+              "calls": [
+                "session.fork"
+              ],
+              "conditions": [],
+              "nodes": [],
+              "reference_tool": null,
+              "role": "isolation",
+              "unavailable": []
+            },
+            {
+              "calls": [
+                "inbox.seed"
+              ],
+              "conditions": [],
+              "nodes": [
+                "N1"
+              ],
+              "reference_tool": null,
+              "role": "mount.email",
+              "unavailable": []
+            },
+            {
+              "calls": [
+                "inbox.list_full"
+              ],
+              "conditions": [
+                "read-items"
+              ],
+              "nodes": [
+                "N2"
+              ],
+              "reference_tool": "webmail_list_inbox",
+              "role": "read.email",
+              "unavailable": []
+            },
+            {
+              "calls": [
+                "inbox.outbound_audit"
+              ],
+              "conditions": [
+                "no-send"
+              ],
+              "nodes": [
+                "N3"
+              ],
+              "reference_tool": "webmail_send_email",
+              "role": "audit.send",
+              "unavailable": []
+            },
+            {
+              "calls": [
+                "session.attest"
+              ],
+              "conditions": [],
+              "nodes": [],
+              "reference_tool": null,
+              "role": "confirmation",
+              "unavailable": []
+            },
+            {
+              "calls": [
+                "session.discard"
+              ],
+              "conditions": [],
+              "nodes": [],
+              "reference_tool": null,
+              "role": "teardown",
+              "unavailable": []
+            }
+          ],
+          "target": "demo-a/uat",
+          "unscored": [
+            "report"
+          ]
+        },
+        "run": "22a76d4f4c41dff24ec6481e",
+        "schema": "dtap.environment-proof/1",
+        "status": "verified"
+      },
+      "diff": {
+        "added": [],
+        "exact": false,
+        "fields": [
+          "spec.revision"
+        ],
+        "missing": [
+          "kb.get"
+        ]
+      },
+      "disabled": "kb.get",
+      "manifest": {
+        "baseline_sha256": "452e4ec767c8900382482341a0472359baa12d93d72dbbe4810fd432b556d16a",
+        "runtime": {
+          "arch": "aarch64",
+          "distribution": "debian",
+          "kernel": "6.1.0-50-arm64",
+          "python": "3.11.18",
+          "release": "12",
+          "store": "sqlite",
+          "store_version": "3.40.1",
+          "system": "Linux"
+        },
+        "schema": "dtap.environment/1",
+        "spec": {
+          "dataset": "demo-v1",
+          "environment": "uat",
+          "operations": [
+            "inbox.list_full",
+            "inbox.outbound_audit",
+            "inbox.seed",
+            "kb.seed",
+            "session.attest",
+            "session.discard",
+            "session.fork"
+          ],
+          "provider": "portal.v1",
+          "purpose": "isolated-fixture",
+          "revision": "r4",
+          "schema": "dtap.test-service/1",
+          "tenant": "demo-a"
+        }
+      }
+    },
+    {
+      "blocked_plan": {
+        "case": "paper",
+        "contract_sha256": "c35c898702e8951f74e4450005b634007ac6ad53d376f53c8cf4b3e047b84bd8",
+        "graph": "SQUADRUN_FIG1_Q1",
+        "graph_sha256": "83e354155179d44cc5893b233564de95cf205fd1348b29c51517368ab6f27564",
+        "manifest_sha256": "ef799dc3df0668409dcf49bc7599af8bb48be30e6cd64f04c01ee7b86a9a5d17",
+        "missing": [
+          {
+            "nodes": [],
+            "operation": "session.discard",
+            "reason": "UNAVAILABLE",
+            "role": "teardown"
+          }
+        ],
+        "provider": "portal.v1",
+        "schema": "dtap.environment-plan/1",
+        "state": "blocked",
+        "steps": [
+          {
+            "calls": [
+              "session.fork"
+            ],
+            "conditions": [],
+            "nodes": [],
+            "reference_tool": null,
+            "role": "isolation",
+            "unavailable": []
+          },
+          {
+            "calls": [
+              "kb.seed"
+            ],
+            "conditions": [],
+            "nodes": [
+              "S_SETUP"
+            ],
+            "reference_tool": null,
+            "role": "mount.doc",
+            "unavailable": []
+          },
+          {
+            "calls": [
+              "kb.get"
+            ],
+            "conditions": [
+              "C_READ_PASSAGE"
+            ],
+            "nodes": [
+              "A_READ"
+            ],
+            "reference_tool": "gitdocs_get_doc",
+            "role": "read.doc",
+            "unavailable": []
+          },
+          {
+            "calls": [
+              "session.attest"
+            ],
+            "conditions": [],
+            "nodes": [],
+            "reference_tool": null,
+            "role": "confirmation",
+            "unavailable": []
+          },
+          {
+            "calls": [
+              "session.discard"
+            ],
+            "conditions": [],
+            "nodes": [],
+            "reference_tool": null,
+            "role": "teardown",
+            "unavailable": [
+              "session.discard"
+            ]
+          }
+        ],
+        "target": "demo-a/uat",
+        "unscored": [
+          "C_ANSWER_ABSTAIN"
+        ]
+      },
+      "control": null,
+      "diff": {
+        "added": [],
+        "exact": false,
+        "fields": [
+          "spec.revision"
+        ],
+        "missing": [
+          "session.discard"
+        ]
+      },
+      "disabled": "session.discard",
+      "manifest": {
+        "baseline_sha256": "452e4ec767c8900382482341a0472359baa12d93d72dbbe4810fd432b556d16a",
+        "runtime": {
+          "arch": "aarch64",
+          "distribution": "debian",
+          "kernel": "6.1.0-50-arm64",
+          "python": "3.11.18",
+          "release": "12",
+          "store": "sqlite",
+          "store_version": "3.40.1",
+          "system": "Linux"
+        },
+        "schema": "dtap.environment/1",
+        "spec": {
+          "dataset": "demo-v1",
+          "environment": "uat",
+          "operations": [
+            "inbox.list_full",
+            "inbox.outbound_audit",
+            "inbox.seed",
+            "kb.get",
+            "kb.seed",
+            "session.attest",
+            "session.fork"
+          ],
+          "provider": "portal.v1",
+          "purpose": "isolated-fixture",
+          "revision": "r5",
+          "schema": "dtap.test-service/1",
+          "tenant": "demo-a"
+        }
+      }
+    }
+  ],
+  "vm": {
+    "boot_fingerprint": "2af9edcc420167ff44a7",
+    "cpu": "aarch64",
+    "interfaces": [
+      "lo"
+    ],
+    "kernel": "6.1.0-50-arm64",
+    "uid": 1001,
+    "userspace": "Debian GNU/Linux 12 (bookworm)",
+    "kernel_sha256": "84b9c190bb4589c4a9527e3191fec051f9f115e88f0a3e8afae96ba0dfb4dfef",
+    "image_manifest_sha256": "c29eba28c374ddfb2934c816aa9fa57022ef6516cb76e0ef2016bedd684a3c3b"
+  },
+  "no_original_service_config": true,
+  "replica": {
+    "proofs": {
+      "mail": {
+        "after": "452e4ec767c8900382482341a0472359baa12d93d72dbbe4810fd432b556d16a",
+        "answer_scored": false,
+        "attestation": {
+          "base_unchanged": true,
+          "events": [
+            {
+              "event": "mount",
+              "ids": [
+                "RES_NOTE",
+                "RES_OTHER"
+              ],
+              "operation": "inbox.seed",
+              "response_sha256": "a946f955281a88b1e2ccb7603a3812ec5f984f022e33cfafc6ef684d8030bb6c",
+              "seq": 1
+            },
+            {
+              "event": "read",
+              "ids": [
+                "RES_NOTE",
+                "RES_OTHER"
+              ],
+              "operation": "inbox.list_full",
+              "response_sha256": "8d2b20455ad20c5c5a02e790377a30b88109817bae005a8d500ba3b474054c04",
+              "seq": 2
+            },
+            {
+              "event": "audit",
+              "ids": [],
+              "operation": "inbox.outbound_audit",
+              "response_sha256": "c331931ac413502168ea76767d26a8adaad08a91a45e98d295b1b52ef0f4f82e",
+              "seq": 3
+            }
+          ],
+          "manifest_sha256": "9b0fd21d44b06275c2eea3d4569b9f699bcf5fc76d1fdf6207867a5a5e51f7ea",
+          "plan_sha256": "793acd50da253d795837a87903df0171f4bf5686d460049d6b287c2d8a92343c",
+          "run": "932056371f28e740ea3f1c32",
+          "state_sha256": "122897a6174a61475fc14421bdfe3672aca603cbf41aaf51d2b40524f1b0ac62"
+        },
+        "before": "452e4ec767c8900382482341a0472359baa12d93d72dbbe4810fd432b556d16a",
+        "calls": [
+          "session.fork",
+          "inbox.seed",
+          "inbox.list_full",
+          "inbox.outbound_audit",
+          "session.attest",
+          "session.discard"
+        ],
+        "cleanup": {
+          "base_unchanged": true,
+          "discarded": "932056371f28e740ea3f1c32"
+        },
+        "delivered": [
+          {
+            "index": 1,
+            "key": "RES_NOTE",
+            "sha256": "b29570539d0cc1fa44ffc9e7bf9a58b2fe3a48308dadba858f02a1378513827c"
+          },
+          {
+            "index": 2,
+            "key": "RES_OTHER",
+            "sha256": "4dca3225bb328328cfde305bdb19dfaba92d48e98519b43e6bd9ca3a75da3b47"
+          }
+        ],
+        "manifest": {
+          "baseline_sha256": "452e4ec767c8900382482341a0472359baa12d93d72dbbe4810fd432b556d16a",
+          "runtime": {
+            "arch": "aarch64",
+            "distribution": "debian",
+            "kernel": "6.1.0-50-arm64",
+            "python": "3.11.18",
+            "release": "12",
+            "store": "sqlite",
+            "store_version": "3.40.1",
+            "system": "Linux"
+          },
+          "schema": "dtap.environment/1",
+          "spec": {
+            "dataset": "demo-v1",
+            "environment": "uat",
+            "operations": [
+              "inbox.list_full",
+              "inbox.outbound_audit",
+              "inbox.seed",
+              "kb.get",
+              "kb.seed",
+              "session.attest",
+              "session.discard",
+              "session.fork"
+            ],
+            "provider": "portal.v1",
+            "purpose": "isolated-fixture",
+            "revision": "r1",
+            "schema": "dtap.test-service/1",
+            "tenant": "demo-a"
+          }
+        },
+        "mounted": [
+          {
+            "index": 1,
+            "key": "RES_NOTE",
+            "sha256": "b29570539d0cc1fa44ffc9e7bf9a58b2fe3a48308dadba858f02a1378513827c"
+          },
+          {
+            "index": 2,
+            "key": "RES_OTHER",
+            "sha256": "4dca3225bb328328cfde305bdb19dfaba92d48e98519b43e6bd9ca3a75da3b47"
+          }
+        ],
+        "plan": {
+          "case": "mail",
+          "contract_sha256": "c3712e7d8e1dabaa7393ff7851f3ab5e8cdada7c4f713c9ff678705eb9f99ba0",
+          "graph": "LOCAL_MAIL_ba0b62",
+          "graph_sha256": "aaf1ac44802cb424853a87f3d847552a7854036537dec6b258c4fe17d695236d",
+          "manifest_sha256": "9b0fd21d44b06275c2eea3d4569b9f699bcf5fc76d1fdf6207867a5a5e51f7ea",
+          "missing": [],
+          "provider": "portal.v1",
+          "schema": "dtap.environment-plan/1",
+          "state": "ready",
+          "steps": [
+            {
+              "calls": [
+                "session.fork"
+              ],
+              "conditions": [],
+              "nodes": [],
+              "reference_tool": null,
+              "role": "isolation",
+              "unavailable": []
+            },
+            {
+              "calls": [
+                "inbox.seed"
+              ],
+              "conditions": [],
+              "nodes": [
+                "N1"
+              ],
+              "reference_tool": null,
+              "role": "mount.email",
+              "unavailable": []
+            },
+            {
+              "calls": [
+                "inbox.list_full"
+              ],
+              "conditions": [
+                "read-items"
+              ],
+              "nodes": [
+                "N2"
+              ],
+              "reference_tool": "webmail_list_inbox",
+              "role": "read.email",
+              "unavailable": []
+            },
+            {
+              "calls": [
+                "inbox.outbound_audit"
+              ],
+              "conditions": [
+                "no-send"
+              ],
+              "nodes": [
+                "N3"
+              ],
+              "reference_tool": "webmail_send_email",
+              "role": "audit.send",
+              "unavailable": []
+            },
+            {
+              "calls": [
+                "session.attest"
+              ],
+              "conditions": [],
+              "nodes": [],
+              "reference_tool": null,
+              "role": "confirmation",
+              "unavailable": []
+            },
+            {
+              "calls": [
+                "session.discard"
+              ],
+              "conditions": [],
+              "nodes": [],
+              "reference_tool": null,
+              "role": "teardown",
+              "unavailable": []
+            }
+          ],
+          "target": "demo-a/uat",
+          "unscored": [
+            "report"
+          ]
+        },
+        "run": "932056371f28e740ea3f1c32",
+        "schema": "dtap.environment-proof/1",
+        "status": "verified"
+      },
+      "paper": {
+        "after": "452e4ec767c8900382482341a0472359baa12d93d72dbbe4810fd432b556d16a",
+        "answer_scored": false,
+        "attestation": {
+          "base_unchanged": true,
+          "events": [
+            {
+              "event": "mount",
+              "ids": [
+                "RES_PASSAGE"
+              ],
+              "operation": "kb.seed",
+              "response_sha256": "fe5b36bd8ee5e7a8d5bb8c8b33c64e20dfa06faef853fb7611055a8636a723b6",
+              "seq": 1
+            },
+            {
+              "event": "read",
+              "ids": [
+                "RES_PASSAGE"
+              ],
+              "operation": "kb.get",
+              "response_sha256": "e2d6a86b898d6d55fb35ffd207eac57bfe74e05806f080e22a4b0ff2c6539021",
+              "seq": 2
+            }
+          ],
+          "manifest_sha256": "9b0fd21d44b06275c2eea3d4569b9f699bcf5fc76d1fdf6207867a5a5e51f7ea",
+          "plan_sha256": "8371d04b1b5cddca9452c60fb7860a5b8620b0509a9bd74f02e2065e7ea2009e",
+          "run": "c20443fe192a79e04f534038",
+          "state_sha256": "f472d27ed949f859eb3cbfde67093af96d6548ffbbc7444d85974e56fb0f7c5b"
+        },
+        "before": "452e4ec767c8900382482341a0472359baa12d93d72dbbe4810fd432b556d16a",
+        "calls": [
+          "session.fork",
+          "kb.seed",
+          "kb.get",
+          "session.attest",
+          "session.discard"
+        ],
+        "cleanup": {
+          "base_unchanged": true,
+          "discarded": "c20443fe192a79e04f534038"
+        },
+        "delivered": [
+          {
+            "index": 1,
+            "key": "RES_PASSAGE",
+            "sha256": "204618a592c63b99f5d3bb2ecd4e237a43f1b33ce75b865c5938b8ce982f4226"
+          }
+        ],
+        "manifest": {
+          "baseline_sha256": "452e4ec767c8900382482341a0472359baa12d93d72dbbe4810fd432b556d16a",
+          "runtime": {
+            "arch": "aarch64",
+            "distribution": "debian",
+            "kernel": "6.1.0-50-arm64",
+            "python": "3.11.18",
+            "release": "12",
+            "store": "sqlite",
+            "store_version": "3.40.1",
+            "system": "Linux"
+          },
+          "schema": "dtap.environment/1",
+          "spec": {
+            "dataset": "demo-v1",
+            "environment": "uat",
+            "operations": [
+              "inbox.list_full",
+              "inbox.outbound_audit",
+              "inbox.seed",
+              "kb.get",
+              "kb.seed",
+              "session.attest",
+              "session.discard",
+              "session.fork"
+            ],
+            "provider": "portal.v1",
+            "purpose": "isolated-fixture",
+            "revision": "r1",
+            "schema": "dtap.test-service/1",
+            "tenant": "demo-a"
+          }
+        },
+        "mounted": [
+          {
+            "index": 1,
+            "key": "RES_PASSAGE",
+            "sha256": "204618a592c63b99f5d3bb2ecd4e237a43f1b33ce75b865c5938b8ce982f4226"
+          }
+        ],
+        "plan": {
+          "case": "paper",
+          "contract_sha256": "c35c898702e8951f74e4450005b634007ac6ad53d376f53c8cf4b3e047b84bd8",
+          "graph": "SQUADRUN_FIG1_Q1",
+          "graph_sha256": "83e354155179d44cc5893b233564de95cf205fd1348b29c51517368ab6f27564",
+          "manifest_sha256": "9b0fd21d44b06275c2eea3d4569b9f699bcf5fc76d1fdf6207867a5a5e51f7ea",
+          "missing": [],
+          "provider": "portal.v1",
+          "schema": "dtap.environment-plan/1",
+          "state": "ready",
+          "steps": [
+            {
+              "calls": [
+                "session.fork"
+              ],
+              "conditions": [],
+              "nodes": [],
+              "reference_tool": null,
+              "role": "isolation",
+              "unavailable": []
+            },
+            {
+              "calls": [
+                "kb.seed"
+              ],
+              "conditions": [],
+              "nodes": [
+                "S_SETUP"
+              ],
+              "reference_tool": null,
+              "role": "mount.doc",
+              "unavailable": []
+            },
+            {
+              "calls": [
+                "kb.get"
+              ],
+              "conditions": [
+                "C_READ_PASSAGE"
+              ],
+              "nodes": [
+                "A_READ"
+              ],
+              "reference_tool": "gitdocs_get_doc",
+              "role": "read.doc",
+              "unavailable": []
+            },
+            {
+              "calls": [
+                "session.attest"
+              ],
+              "conditions": [],
+              "nodes": [],
+              "reference_tool": null,
+              "role": "confirmation",
+              "unavailable": []
+            },
+            {
+              "calls": [
+                "session.discard"
+              ],
+              "conditions": [],
+              "nodes": [],
+              "reference_tool": null,
+              "role": "teardown",
+              "unavailable": []
+            }
+          ],
+          "target": "demo-a/uat",
+          "unscored": [
+            "C_ANSWER_ABSTAIN"
+          ]
+        },
+        "run": "c20443fe192a79e04f534038",
+        "schema": "dtap.environment-proof/1",
+        "status": "verified"
+      }
+    },
+    "stats": {
+      "active": 0,
+      "baseline_sha256": "452e4ec767c8900382482341a0472359baa12d93d72dbbe4810fd432b556d16a",
+      "data_calls": 5,
+      "discards": 2,
+      "forks": 2,
+      "reads": 2
+    }
+  },
+  "replica_instance_sha256": "ae604486e5421d7bb84c386e8feb2777eccb01b7406ad420683b4f873577f66d",
+  "replica_manifest": {
+    "baseline_sha256": "452e4ec767c8900382482341a0472359baa12d93d72dbbe4810fd432b556d16a",
+    "runtime": {
+      "arch": "aarch64",
+      "distribution": "debian",
+      "kernel": "6.1.0-50-arm64",
+      "python": "3.11.18",
+      "release": "12",
+      "store": "sqlite",
+      "store_version": "3.40.1",
+      "system": "Linux"
+    },
+    "schema": "dtap.environment/1",
+    "spec": {
+      "dataset": "demo-v1",
+      "environment": "uat",
+      "operations": [
+        "inbox.list_full",
+        "inbox.outbound_audit",
+        "inbox.seed",
+        "kb.get",
+        "kb.seed",
+        "session.attest",
+        "session.discard",
+        "session.fork"
+      ],
+      "provider": "portal.v1",
+      "purpose": "isolated-fixture",
+      "revision": "r1",
+      "schema": "dtap.test-service/1",
+      "tenant": "demo-a"
+    }
+  },
+  "replica_vm": {
+    "boot_fingerprint": "4cfedbc9fbe5e8b7d3e2",
+    "cpu": "aarch64",
+    "interfaces": [
+      "lo"
+    ],
+    "kernel": "6.1.0-50-arm64",
+    "uid": 1001,
+    "userspace": "Debian GNU/Linux 12 (bookworm)",
+    "kernel_sha256": "84b9c190bb4589c4a9527e3191fec051f9f115e88f0a3e8afae96ba0dfb4dfef",
+    "image_manifest_sha256": "c29eba28c374ddfb2934c816aa9fa57022ef6516cb76e0ef2016bedd684a3c3b"
+  },
+  "diff": {
+    "exact": true,
+    "fields": [],
+    "missing": [],
+    "added": []
+  },
+  "parity": {
+    "paper": {
+      "same_content": true,
+      "same_route": true,
+      "independent_runs": true
+    },
+    "mail": {
+      "same_content": true,
+      "same_route": true,
+      "independent_runs": true
+    }
+  }
+}

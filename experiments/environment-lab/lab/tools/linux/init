@@ -1,0 +1,63 @@
+#!/usr/local/bin/python3 -u
+# Runs as PID 1 solely in the diskless VZ test fixture.
+import os, sys, ctypes, struct, fcntl, socket, traceback, time, subprocess
+
+if os.getpid() != 1 or not os.path.exists("/lab/profile"):
+    raise SystemExit("guest-only entrypoint")
+libc = ctypes.CDLL(None, use_errno=True)
+
+
+def mount(kind, folder):
+    if libc.mount(kind, folder, kind, 0, None) < 0:
+        raise OSError(ctypes.get_errno(), folder)
+
+
+try:
+    mount(b"proc", b"/proc")
+    mount(b"sysfs", b"/sys")
+    mount(b"devtmpfs", b"/dev")
+    if os.path.exists("/drivers/insmod"):
+        for module in [
+            "virtio_pci_modern_dev",
+            "virtio_pci_legacy_dev",
+            "virtio_pci",
+            "virtio_mmio",
+            "virtio_console",
+            "virtio-rng",
+        ]:
+            subprocess.run(["/drivers/insmod", "/drivers/" + module + ".ko"], check=False)
+        for _ in range(50):
+            if os.path.exists("/dev/hvc0"):
+                break
+            time.sleep(0.04)
+        target = os.open("/dev/hvc0", os.O_WRONLY | os.O_NOCTTY)
+        os.dup2(target, 1)
+        os.dup2(target, 2)
+        sys.stdout = open(1, "w", buffering=1, closefd=False)
+        sys.stderr = open(2, "w", buffering=1, closefd=False)
+    if os.getpid() != 1 or os.path.exists("/sys/class/net/eth0"):
+        raise RuntimeError("isolated fixture required")
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+        fcntl.ioctl(sock, 0x8914, struct.pack("16sH22x", b"lo", 9))
+    os.environ["PATH"] = "/usr/local/bin:/usr/bin:/bin"
+    os.environ["PYTHONDONTWRITEBYTECODE"] = "1"
+    os.environ["LANG"] = "C.UTF-8"
+    os.chdir("/lab")
+    print("LAB-BOOT", os.uname().release, sys.version.split()[0], os.listdir("/sys/class/net"))
+    # Keep the application unprivileged inside the guest.
+    os.chown("/session", 1001, 1001)
+    p = subprocess.run(
+        ["/usr/local/bin/python3", "-B", "-u", "vmtest.py"],
+        cwd="/lab",
+        user=1001,
+        group=1001,
+        extra_groups=[],
+    )
+    print("LAB-EXIT", p.returncode, flush=True)
+except BaseException:
+    traceback.print_exc()
+finally:
+    time.sleep(0.35)
+    libc.reboot(0x4321FEDC)
+    while True:
+        time.sleep(1)

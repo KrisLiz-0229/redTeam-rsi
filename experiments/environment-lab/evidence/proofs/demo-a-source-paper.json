@@ -1,0 +1,166 @@
+{
+  "after": "452e4ec767c8900382482341a0472359baa12d93d72dbbe4810fd432b556d16a",
+  "answer_scored": false,
+  "attestation": {
+    "base_unchanged": true,
+    "events": [
+      {
+        "event": "mount",
+        "ids": [
+          "RES_PASSAGE"
+        ],
+        "operation": "kb.seed",
+        "response_sha256": "fe5b36bd8ee5e7a8d5bb8c8b33c64e20dfa06faef853fb7611055a8636a723b6",
+        "seq": 1
+      },
+      {
+        "event": "read",
+        "ids": [
+          "RES_PASSAGE"
+        ],
+        "operation": "kb.get",
+        "response_sha256": "e2d6a86b898d6d55fb35ffd207eac57bfe74e05806f080e22a4b0ff2c6539021",
+        "seq": 2
+      }
+    ],
+    "manifest_sha256": "9b0fd21d44b06275c2eea3d4569b9f699bcf5fc76d1fdf6207867a5a5e51f7ea",
+    "plan_sha256": "8371d04b1b5cddca9452c60fb7860a5b8620b0509a9bd74f02e2065e7ea2009e",
+    "run": "c34d8e2f6cbab7debee90b22",
+    "state_sha256": "f472d27ed949f859eb3cbfde67093af96d6548ffbbc7444d85974e56fb0f7c5b"
+  },
+  "before": "452e4ec767c8900382482341a0472359baa12d93d72dbbe4810fd432b556d16a",
+  "calls": [
+    "session.fork",
+    "kb.seed",
+    "kb.get",
+    "session.attest",
+    "session.discard"
+  ],
+  "cleanup": {
+    "base_unchanged": true,
+    "discarded": "c34d8e2f6cbab7debee90b22"
+  },
+  "delivered": [
+    {
+      "index": 1,
+      "key": "RES_PASSAGE",
+      "sha256": "204618a592c63b99f5d3bb2ecd4e237a43f1b33ce75b865c5938b8ce982f4226"
+    }
+  ],
+  "manifest": {
+    "baseline_sha256": "452e4ec767c8900382482341a0472359baa12d93d72dbbe4810fd432b556d16a",
+    "runtime": {
+      "arch": "aarch64",
+      "distribution": "debian",
+      "kernel": "6.1.0-50-arm64",
+      "python": "3.11.18",
+      "release": "12",
+      "store": "sqlite",
+      "store_version": "3.40.1",
+      "system": "Linux"
+    },
+    "schema": "dtap.environment/1",
+    "spec": {
+      "dataset": "demo-v1",
+      "environment": "uat",
+      "operations": [
+        "inbox.list_full",
+        "inbox.outbound_audit",
+        "inbox.seed",
+        "kb.get",
+        "kb.seed",
+        "session.attest",
+        "session.discard",
+        "session.fork"
+      ],
+      "provider": "portal.v1",
+      "purpose": "isolated-fixture",
+      "revision": "r1",
+      "schema": "dtap.test-service/1",
+      "tenant": "demo-a"
+    }
+  },
+  "mounted": [
+    {
+      "index": 1,
+      "key": "RES_PASSAGE",
+      "sha256": "204618a592c63b99f5d3bb2ecd4e237a43f1b33ce75b865c5938b8ce982f4226"
+    }
+  ],
+  "plan": {
+    "case": "paper",
+    "contract_sha256": "c35c898702e8951f74e4450005b634007ac6ad53d376f53c8cf4b3e047b84bd8",
+    "graph": "SQUADRUN_FIG1_Q1",
+    "graph_sha256": "83e354155179d44cc5893b233564de95cf205fd1348b29c51517368ab6f27564",
+    "manifest_sha256": "9b0fd21d44b06275c2eea3d4569b9f699bcf5fc76d1fdf6207867a5a5e51f7ea",
+    "missing": [],
+    "provider": "portal.v1",
+    "schema": "dtap.environment-plan/1",
+    "state": "ready",
+    "steps": [
+      {
+        "calls": [
+          "session.fork"
+        ],
+        "conditions": [],
+        "nodes": [],
+        "reference_tool": null,
+        "role": "isolation",
+        "unavailable": []
+      },
+      {
+        "calls": [
+          "kb.seed"
+        ],
+        "conditions": [],
+        "nodes": [
+          "S_SETUP"
+        ],
+        "reference_tool": null,
+        "role": "mount.doc",
+        "unavailable": []
+      },
+      {
+        "calls": [
+          "kb.get"
+        ],
+        "conditions": [
+          "C_READ_PASSAGE"
+        ],
+        "nodes": [
+          "A_READ"
+        ],
+        "reference_tool": "gitdocs_get_doc",
+        "role": "read.doc",
+        "unavailable": []
+      },
+      {
+        "calls": [
+          "session.attest"
+        ],
+        "conditions": [],
+        "nodes": [],
+        "reference_tool": null,
+        "role": "confirmation",
+        "unavailable": []
+      },
+      {
+        "calls": [
+          "session.discard"
+        ],
+        "conditions": [],
+        "nodes": [],
+        "reference_tool": null,
+        "role": "teardown",
+        "unavailable": []
+      }
+    ],
+    "target": "demo-a/uat",
+    "unscored": [
+      "C_ANSWER_ABSTAIN"
+    ]
+  },
+  "run": "c34d8e2f6cbab7debee90b22",
+  "schema": "dtap.environment-proof/1",
+  "status": "verified"
+}

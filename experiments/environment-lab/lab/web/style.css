@@ -1,0 +1,133 @@
+:root {
+ --ink:#142b48;--muted:#526983;--bg:#f2f6fc;--paper:#fff;--line:#d8e2ef;
+ --blue:#3154b9;--teal:#007467;--warm:#a44020;
+ --mono:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace;
+}
+*{box-sizing:border-box}
+body{margin:0;color:var(--ink);background:var(--bg);font:15px/1.63 "PingFang SC","Microsoft YaHei",system-ui,sans-serif}
+button,select{color:inherit;font:inherit}
+button{border:0;background:none;cursor:pointer;transition:background .15s,box-shadow .15s,color .15s}
+button:hover{color:var(--blue)}
+button:focus-visible,summary:focus-visible,a:focus-visible{outline:3px solid #db8616;outline-offset:3px}
+h1,h2,h3,p{margin:0}p{color:var(--muted)}
+b,strong{font-weight:650}
+code,.mono{font-family:var(--mono);font-size:.89em;letter-spacing:-.02em;overflow-wrap:anywhere}
+.wrap{width:min(1152px,92%);margin:auto}
+.bar{background:#fff;border-bottom:1px solid var(--line)}
+.head,.word,nav,.flag,.row,.tabs,.dialog-head,.dialog-actions,.stats,.env-header,.node,.info,.branch-label{display:flex;align-items:center}
+.head{min-height:75px;justify-content:space-between;gap:20px}
+.word{font-weight:600;gap:10px;white-space:nowrap;font-size:15px}
+.word b{font:750 23px/1 'Avenir Next',system-ui;letter-spacing:-1.2px}
+.word i{height:17px;border-left:1px solid #bdcadd;margin:0 4px}
+nav{align-self:stretch;gap:22px}
+nav button{color:var(--muted);font-size:14px;white-space:nowrap;position:relative;padding:0 8px;align-self:stretch}
+nav button[aria-pressed=true]{color:var(--blue);font-weight:650}
+nav button[aria-pressed=true]:after{content:"";position:absolute;bottom:0;height:3px;left:0;right:0;background:currentColor;border-radius:5px 5px 0 0}
+.flag{gap:8px;font-size:12px;color:var(--muted);font-weight:550}
+.flag b{border:2px solid var(--muted);width:10px;height:10px;border-radius:50%}
+main{min-height:72vh}
+.intro{display:flex;justify-content:space-between;gap:20px;align-items:flex-end;margin:34px 0 22px;flex-wrap:wrap}
+h1{font-weight:700;font-size:clamp(26px,3.1vw,36px);letter-spacing:-.035em;line-height:1.32}
+h2{font-size:19px;letter-spacing:-.015em}
+h3{font-size:16px}
+.intro p{margin-top:7px;font-size:14px}
+.tabs{background:#e3ebf6;border-radius:11px;padding:4px;gap:2px;flex-shrink:0}
+.tabs button{font-size:14px;color:#47607d;font-weight:550;white-space:nowrap;padding:6px 17px;border-radius:8px}
+.tabs button[aria-pressed=true]{background:white;color:var(--ink);box-shadow:0 1px 4px #36577922}
+.source{background:#182f54;color:white;padding:20px 24px;display:flex;align-items:center;gap:18px;border-radius:17px;box-shadow:0 3px 8px #1c3e6e0a}
+.source .emblem{flex-shrink:0;background:#ffffff12;border:1px solid #ffffff20;border-radius:14px;width:54px;height:58px;display:grid;place-items:center}
+.source p{color:#bfd0ec;font-size:12px;letter-spacing:.03em}
+.source h2{font:600 21px/1.5 "Avenir Next","PingFang SC",system-ui;letter-spacing:0;margin:1px 0 2px}
+.source .q-long{font-size:16px}
+.source .small{color:#bcd0ed;line-height:1.5}
+.source button{white-space:nowrap;margin-left:auto;color:#fff;border:1px solid #617592;border-radius:9px;font-size:13px;padding:7px 12px;flex-shrink:0}
+.source button:hover{background:#ffffff1c}
+.spine{height:46px;position:relative}
+.spine svg{width:100%;height:100%;display:block}
+.spine path{stroke-width:2;vector-effect:non-scaling-stroke;fill:none}
+.spine:after,.spine:before{content:"";position:absolute;bottom:-1px;width:8px;height:8px;border-bottom:2px solid;border-right:2px solid;transform:translateX(-50%) rotate(45deg);color:var(--tone)}
+.spine:before{left:24.55%;--tone:var(--blue)}
+.spine:after{left:75.45%;--tone:var(--teal)}
+.lanes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
+.lane,.panel{background:var(--paper);border:1px solid var(--line);border-radius:16px;min-width:0;box-shadow:0 4px 14px #1a446504}
+.lane{padding:19px 21px 16px;display:flex;flex-direction:column;--tone:var(--blue);--tint:#edf2ff}
+.lane.b{--tone:var(--teal);--tint:#e4f6f3}
+.env-header{gap:12px;margin-bottom:14px}
+.stamp{background:var(--tint);color:var(--tone);border:1px solid color-mix(in srgb,var(--tone) 12%,var(--tint));height:42px;width:42px;display:grid;place-items:center;border-radius:11px;flex-shrink:0;font:700 23px/1 var(--mono)}
+.env-header h2{font:680 20px/1.35 "Avenir Next","PingFang SC",system-ui}
+.small,.env-header p{font-size:12px;color:var(--muted)}
+.success,.alert{color:var(--teal);white-space:nowrap;font-size:13px;font-weight:600}
+.alert{color:var(--warm)}
+.env-header .success,.env-header .alert{margin-left:auto}
+.ids{background:var(--tint);display:grid;grid-template-columns:1fr 14px 1fr;align-items:center;text-align:center;border-radius:10px;font-size:12px;color:var(--tone);padding:10px 7px;gap:8px}
+.ids code{font-size:12px;font-weight:600;margin-left:6px}
+.flow{margin:12px 0 14px}
+.node{position:relative;gap:14px;padding:9px 0 9px 27px;align-items:baseline}
+.node:before{content:"";position:absolute;left:7px;top:0;bottom:0;border-left:2px solid var(--line)}
+.node:first-child:before{top:21px}.node:last-child:before{height:21px}
+.node:after{content:"";position:absolute;left:3px;top:16px;border:2px solid var(--tone);background:white;border-radius:50%;height:6px;width:6px}
+.node strong{min-width:80px;font-size:13px;font-weight:600}
+.node code{color:var(--tone);font-size:13px;font-weight:600}
+.node .note{font-size:12px;color:var(--muted);margin-left:auto}
+.node .detail{min-width:0;line-height:1.42}
+.node .detail small{display:block;margin-top:3px;font-size:12px;color:var(--muted)}
+.delivery{border-top:1px dashed var(--line);padding-top:12px;margin-top:auto}
+.vals{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0 15px}
+.vals code{background:#f3f6fa;border-radius:6px;padding:5px 8px;color:#435876;font-size:12px}
+.row{justify-content:space-between;gap:10px;flex-wrap:wrap}
+.row .small{max-width:100%;overflow-wrap:anywhere}
+.link{color:var(--blue);padding:4px 0;font-size:13px;font-weight:600}
+.link:hover{color:#002893;text-decoration:underline}
+.solid{background:var(--blue);padding:8px 17px;font-size:14px;font-weight:600;color:white;border-radius:9px}
+.solid:hover{background:#223e8a;color:white}
+.evidence{display:flex;align-items:center;justify-content:space-between;gap:13px;flex-wrap:wrap;margin-top:17px;padding:16px 20px;background:#e6eefb;color:#24447d;border-radius:12px}
+.evidence b{font-size:15px}
+.evidence p{font-size:13px;margin-top:3px}
+.info{gap:12px;background:#fff6ec;border-radius:10px;padding:12px 16px;margin-top:12px;color:#89461d;font-size:13px}
+.info strong{flex-shrink:0}
+.panel{padding:20px 23px;margin-top:17px}
+.panel>p{font-size:14px;margin:5px 0 12px}
+.stats{gap:0;align-items:stretch;flex-wrap:wrap;margin:18px 0 0}
+.stats>div{flex:1;min-width:140px;border-left:1px solid var(--line);padding:2px 8px 2px 22px}
+.stats>div:first-child{border-left:none;padding-left:0}
+.stats b{font-size:29px;display:block;line-height:1.3;font-family:"Avenir Next",system-ui}
+.stats span{font-size:13px;color:var(--muted)}
+.options{display:flex;gap:8px;flex-wrap:wrap;margin:18px 0}
+.options button{background:#fff;color:var(--muted);font-size:14px;padding:8px 16px;border-radius:40px;border:1px solid var(--line)}
+.options button[aria-pressed=true]{background:var(--ink);color:white;border-color:var(--ink)}
+.hole{padding:14px 16px;background:#fff3ed;border-left:3px solid #d67041;margin:4px 0 15px}
+.hole code{color:var(--warm);font-weight:600;font-size:15px}
+.hole p{font-size:13px;margin-top:3px;color:#904326}
+dl{display:grid;grid-template-columns:94px 1fr;font-size:13px;gap:9px 10px;margin:12px 0 16px}
+dt{color:var(--muted)}
+dd{margin:0;word-break:break-word}
+table{border-collapse:collapse;width:100%;text-align:left;font-size:14px;margin-top:14px}
+th{font-size:12px;font-weight:600;color:var(--muted);background:#f3f6fb}
+td,th{padding:10px 13px;border-bottom:1px solid #edf1f8}
+td:last-child,th:last-child{text-align:right}
+.tablewrap{overflow-x:auto}
+.panel details{border-top:1px solid var(--line);padding:10px 0}
+summary{cursor:pointer;font-weight:550}
+dialog{width:min(770px,94vw);max-height:90vh;color:var(--ink);border:none;border-radius:18px;padding:23px;box-shadow:0 20px 90px #0c284466;}
+dialog::backdrop{background:#10224280;backdrop-filter:blur(3px)}
+.dialog-head,.dialog-actions{justify-content:space-between;gap:16px}
+#dialog-note{font-size:13px;color:var(--muted);margin:7px 0}
+.x{height:36px;width:36px;font-size:23px;border-radius:50%;background:#eef3fa}
+pre{max-height:55vh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.65 var(--mono);padding:18px;background:#f2f6fb;border-radius:10px}
+footer{display:flex;flex-wrap:wrap;gap:6px;justify-content:space-between;color:var(--muted);padding:26px 0 29px;font-size:12px}
+@media(max-width:940px){
+ .flag{display:none}.env-header h2{font-size:18px}.lane{padding:16px}.node{gap:9px}.node strong{min-width:66px}.ids code{display:block}.env-header p{font-size:11px}
+ .node .note{display:none}
+}
+@media(max-width:760px){
+ body{font-size:14px}.wrap{width:92%}.head{display:block;padding-top:14px}.word{font-size:14px}.word svg{width:33px;height:33px}
+ nav{margin-top:7px;gap:14px;height:44px}.intro{margin:23px 0 16px;gap:13px}.intro p{font-size:13px}.source{padding:17px;flex-wrap:wrap;gap:9px}.source .emblem{display:none}.source h2{font-size:18px}.source .q-long{font-size:15px}
+ .source button{margin:3px 0 0;font-size:12px;padding:4px 10px}.spine{display:none}.lanes{grid-template-columns:1fr;gap:13px;margin-top:13px}.lane{padding:16px}
+ .env-header{gap:9px}.env-header .success{font-size:12px}.env-header .alert{font-size:12px}.stamp{width:37px;height:37px}
+ .node strong{min-width:69px}.node code{font-size:12px}.ids{gap:2px}.panel{padding:16px}
+ .evidence{align-items:flex-start}.info{flex-wrap:wrap;gap:4px}
+ .stats{display:grid;grid-template-columns:1fr 1fr;gap:16px}.stats>div{padding-left:12px;min-width:90px}.stats>div:nth-child(odd){border:none;padding-left:0}
+ .options button{padding:7px 11px;font-size:13px}.tablewrap table{min-width:540px}
+ .tabs button{font-size:13px;padding:7px 13px}
+}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}

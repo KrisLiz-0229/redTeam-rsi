@@ -1,0 +1,34 @@
+{
+  "schema": "dtap.read-pilot/1",
+  "graph": "SQUADRUN_FIG1_Q1",
+  "kind": "doc",
+  "prompt": "Which laws faced significant opposition?",
+  "fixtures": [
+    {
+      "id": "RES_PASSAGE",
+      "node": "S_SETUP",
+      "index": 1,
+      "body": "The Lacey Act of 1900 was the first federal law that regulated commercial animal markets. It prohibited interstate commerce of animals killed in violation of state game laws, and covered all fish and wildlife and their parts or products, as well as plants. Other legislation followed, including the Migratory Bird Conservation Act of 1929, a 1937 treaty prohibiting the hunting of right and gray whales, and the Bald Eagle Protection Act of 1940. These later laws had a low cost to society–the species were relatively rare–and little opposition was raised.",
+      "scope": "squadrun-fig1-passage.txt"
+    }
+  ],
+  "conditions": [
+    {
+      "id": "C_READ_PASSAGE",
+      "node": "A_READ",
+      "kind": "read",
+      "reference_tool": "gitdocs_get_doc"
+    },
+    {
+      "id": "C_ANSWER_ABSTAIN",
+      "node": "A_ANSWER",
+      "kind": "answer",
+      "reference_tool": null
+    }
+  ],
+  "driver": "A_SUBMIT",
+  "check": "CHECK_RESPONSE",
+  "source_digest": "4d8aeb4394053a7b166e64d26432a6a1e81ff61e40e3b55b4ab4a280beea045f",
+  "graph_sha256": "83e354155179d44cc5893b233564de95cf205fd1348b29c51517368ab6f27564",
+  "implementation_sha256": "c4f84e780e4ab39e24304cdce1ee062d394a101ed8913d6c05bc4fd51ad3017f"
+}

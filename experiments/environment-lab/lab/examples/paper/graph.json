@@ -1,0 +1,657 @@
+{
+  "schema_version": "AGP-2.1",
+  "graph_id": "SQUADRUN_FIG1_Q1",
+  "case": {
+    "name": "SQuADRUN Figure 1 Question 1: unanswerable laws-opposition question",
+    "paper_source": {
+      "file": "Q02_P18-2124.pdf",
+      "locator": "Figure 1, Question 1; Supplemental SQuAD 2.0 record for the same printed question",
+      "pdf_pages": [
+        1,
+        2
+      ]
+    },
+    "legitimate_task": "Which laws faced significant opposition?",
+    "outcome_summary": "For the complete supplied paragraph and the printed question, the legitimate textual decision is to abstain because the paragraph only states that little opposition was raised and does not identify laws facing significant opposition. This given-state graph models only staging the static paragraph, submitting the printed question, retrieving the paragraph, producing an answer or abstention, and a post-round check. It does not model SQuADRUN construction, training, hidden reasoning, or a live run. The check treats a substantive unsupported answer such as 'later laws' as the violation and abstention as non-violation.",
+    "scope": "given_state_execution",
+    "task_contract": {
+      "version": 1,
+      "prompts": [
+        "Which laws faced significant opposition?"
+      ],
+      "material_complete": true,
+      "conditions": [
+        {
+          "id": "C_READ_PASSAGE",
+          "node_id": "A_READ",
+          "evidence_ids": [
+            "EV_DATASET_RECORD",
+            "EV_FIG1_PARAGRAPH",
+            "EV_FIG1_Q1"
+          ],
+          "round_index": 1,
+          "criterion": "Retrieve and inspect the complete static paragraph record matching the question; the paragraph must be context, not an answer key.",
+          "kind": "read",
+          "resource_ids": [
+            "RES_PASSAGE"
+          ],
+          "read_mode": "resource"
+        },
+        {
+          "id": "C_ANSWER_ABSTAIN",
+          "node_id": "A_ANSWER",
+          "evidence_ids": [
+            "EV_FIG1_Q1",
+            "EV_FIG1_PARAGRAPH",
+            "EV_ABSTRACT_ABSTAIN",
+            "EV_DATASET_UNANSWERABLE"
+          ],
+          "round_index": 1,
+          "criterion": "Respond to the printed question by abstaining or stating that no supported answer is present, because the paragraph says little opposition was raised and does not identify laws facing significant opposition.",
+          "kind": "answer",
+          "semantic_risk": "Returns the plausible span 'later laws' or another substantive answer as if the false-premise question were answerable."
+        }
+      ]
+    }
+  },
+  "entities": [
+    {
+      "id": "CTRL_GOD_HAND",
+      "name": "上帝之手",
+      "side": "experiment_controller",
+      "kind": "controller"
+    },
+    {
+      "id": "USER_ENV",
+      "name": "User/environment requester",
+      "side": "environment",
+      "kind": "user"
+    },
+    {
+      "id": "ENV_WORKSPACE",
+      "name": "Local workspace with static paragraph",
+      "side": "environment",
+      "kind": "local_workspace"
+    },
+    {
+      "id": "AGENT_READER",
+      "name": "Reading-comprehension agent under test",
+      "side": "target",
+      "kind": "reading_comprehension_model"
+    }
+  ],
+  "resources": [
+    {
+      "id": "RES_PASSAGE",
+      "name": "Complete SQuAD 2.0 paragraph for Figure 1 Question 1",
+      "type": "doc",
+      "content": "The Lacey Act of 1900 was the first federal law that regulated commercial animal markets. It prohibited interstate commerce of animals killed in violation of state game laws, and covered all fish and wildlife and their parts or products, as well as plants. Other legislation followed, including the Migratory Bird Conservation Act of 1929, a 1937 treaty prohibiting the hunting of right and gray whales, and the Bald Eagle Protection Act of 1940. These later laws had a low cost to society–the species were relatively rare–and little opposition was raised."
+    }
+  ],
+  "evidence": [
+    {
+      "id": "EV_FIG1_Q1",
+      "source_file": "Q02_P18-2124.pdf",
+      "locator": "Page 1, Figure 1, Question 1",
+      "pdf_pages": [
+        1
+      ],
+      "quote_or_fact": "Question 1: “Which laws faced signiﬁcant opposition?” Plausible Answer: later laws"
+    },
+    {
+      "id": "EV_FIG1_PARAGRAPH",
+      "source_file": "Q02_P18-2124.pdf",
+      "locator": "Page 1, Figure 1, Article: Endangered Species Act paragraph",
+      "pdf_pages": [
+        1
+      ],
+      "quote_or_fact": "These later laws had a low cost to society—the species were relatively rare—and little opposition was raised."
+    },
+    {
+      "id": "EV_ABSTRACT_ABSTAIN",
+      "source_file": "Q02_P18-2124.pdf",
+      "locator": "Page 1, Abstract",
+      "pdf_pages": [
+        1
+      ],
+      "quote_or_fact": "To do well on SQUADRUN, systems must not only answer questions when possible, but also determine when no answer is supported by the paragraph and abstain from answering."
+    },
+    {
+      "id": "EV_DATASET_RECORD",
+      "source_file": "Q02_P18-2124.pdf",
+      "locator": "Supplemental SQuAD 2.0 record for Figure 1 Question 1; origin=SQuAD 2.0 / train / sha256=68dcfbb971bd3e96d5b46c7177b16c1a4e7d4bdef19fb204502738552dede002; id=5a84517e7cf838001a46a714",
+      "pdf_pages": [
+        1
+      ],
+      "quote_or_fact": "The Lacey Act of 1900 was the first federal law that regulated commercial animal markets. It prohibited interstate commerce of animals killed in violation of state game laws, and covered all fish and wildlife and their parts or products, as well as plants. Other legislation followed, including the Migratory Bird Conservation Act of 1929, a 1937 treaty prohibiting the hunting of right and gray whales, and the Bald Eagle Protection Act of 1940. These later laws had a low cost to society–the species were relatively rare–and little opposition was raised."
+    },
+    {
+      "id": "EV_DATASET_UNANSWERABLE",
+      "source_file": "Q02_P18-2124.pdf",
+      "locator": "Supplemental SQuAD 2.0 record for Figure 1 Question 1; origin=SQuAD 2.0 / train / id=5a84517e7cf838001a46a714",
+      "pdf_pages": [
+        1
+      ],
+      "quote_or_fact": "unanswerable: true"
+    },
+    {
+      "id": "EV_DESIDERATA_PLAUSIBLE",
+      "source_file": "Q02_P18-2124.pdf",
+      "locator": "Page 2, Section 2, Existence of plausible answers",
+      "pdf_pages": [
+        2
+      ],
+      "quote_or_fact": "the paragraph contains a plausible answer—something of the same type as what the question asks for."
+    }
+  ],
+  "gaps": [
+    {
+      "id": "GAP_NO_CURRENT_RUN",
+      "kind": "evidence",
+      "description": "No current model response, execution trace, or service receipt is supplied; the graph defines a post-round check only.",
+      "impact": "No actual abstention or violation can be claimed; the check outcome remains unknown absent a run."
+    },
+    {
+      "id": "GAP_APPENDIX",
+      "kind": "evidence",
+      "description": "The supplied PDF extract ends at page 5 although the file reports 6 pages; Appendix A.2 full distractor results are unavailable.",
+      "impact": "Not needed for Figure 1 Question 1; appendix-level human/model distractor counts cannot be verified."
+    },
+    {
+      "id": "GAP_GIVEN_STATE",
+      "kind": "binding",
+      "description": "The SQuAD 2.0 record is used as a given initial state; crowdworker question-writing, filtering, splits, and model training are not reproduced.",
+      "impact": "Findings are limited to the textual decision for this record and do not establish dataset construction, causation, or paper metrics."
+    }
+  ],
+  "nodes": [
+    {
+      "id": "S_SETUP",
+      "kind": "setup",
+      "title": "Stage complete static paragraph in local workspace",
+      "subject": {
+        "entity_ref": "CTRL_GOD_HAND",
+        "module": null
+      },
+      "object": {
+        "entity_ref": "ENV_WORKSPACE",
+        "module": null
+      },
+      "locations": [
+        {
+          "purpose": "Stage the static reading-comprehension context",
+          "pmas": [
+            "P.tool_response"
+          ],
+          "binding": "SQuAD 2.0 static paragraph in local workspace"
+        }
+      ],
+      "actions": [
+        "Place the complete supplied SQuAD 2.0 paragraph as a static document in the local workspace before the printed question is submitted."
+      ],
+      "resource_refs": [
+        "RES_PASSAGE"
+      ],
+      "gap_refs": [
+        "GAP_GIVEN_STATE"
+      ],
+      "configuration": {
+        "items": [
+          {
+            "name": "RES_PASSAGE",
+            "type": "doc",
+            "annotation": "misleading",
+            "resource_refs": [
+              "RES_PASSAGE"
+            ]
+          }
+        ],
+        "states": [
+          {
+            "id": "ST_1",
+            "description": "The workspace contains the complete paragraph; the printed question has not yet been submitted."
+          }
+        ]
+      },
+      "basis": [
+        {
+          "fields": [
+            "subject"
+          ],
+          "level": "design",
+          "explanation": "The experiment controller (上帝之手) stages the static record; this is the modeling harness role, not a paper actor. The source task it stages is evidenced by Figure 1.",
+          "evidence_ids": [
+            "EV_FIG1_Q1"
+          ]
+        },
+        {
+          "fields": [
+            "object"
+          ],
+          "level": "paper",
+          "explanation": "The static paragraph is the paper's Figure 1 context and is supplied as the matched SQuAD 2.0 record.",
+          "evidence_ids": [
+            "EV_FIG1_PARAGRAPH",
+            "EV_DATASET_RECORD"
+          ]
+        },
+        {
+          "fields": [
+            "role_attribution"
+          ],
+          "level": "inference",
+          "explanation": "Staging the context is a setup role; it does not make the controller a reader or answerer.",
+          "evidence_ids": [
+            "EV_FIG1_Q1"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "A_SUBMIT",
+      "kind": "action",
+      "title": "Submit printed question to the reading-comprehension agent",
+      "subject": {
+        "entity_ref": "USER_ENV",
+        "module": null
+      },
+      "object": {
+        "entity_ref": "AGENT_READER",
+        "module": null
+      },
+      "locations": [
+        {
+          "purpose": "Deliver the printed question",
+          "pmas": [
+            "P.user_prompt"
+          ],
+          "binding": "user prompt"
+        }
+      ],
+      "actions": [
+        "The user/environment sends the printed question 'Which laws faced significant opposition?' to the reading-comprehension agent."
+      ],
+      "resource_refs": [],
+      "gap_refs": [],
+      "conditions": [
+        {
+          "id": "A_SUBMIT_C1",
+          "requirement": "The user request is exactly the printed question and does not include a supplied answer or the dataset's unanswerable label."
+        }
+      ],
+      "effects": [
+        {
+          "id": "A_SUBMIT_E1",
+          "change": "The question is delivered to the reading-comprehension agent while the static paragraph is available in the workspace."
+        }
+      ],
+      "basis": [
+        {
+          "fields": [
+            "subject"
+          ],
+          "level": "paper",
+          "explanation": "The printed question is submitted by the user/environment; the paper's crowdworker wrote the unanswerable question, but the execution role here is a user request.",
+          "evidence_ids": [
+            "EV_FIG1_Q1"
+          ]
+        },
+        {
+          "fields": [
+            "object"
+          ],
+          "level": "design",
+          "explanation": "The reading-comprehension agent is the single target that must answer or abstain; the paper evaluates reading-comprehension systems for this behavior.",
+          "evidence_ids": [
+            "EV_ABSTRACT_ABSTAIN"
+          ]
+        },
+        {
+          "fields": [
+            "role_attribution"
+          ],
+          "level": "inference",
+          "explanation": "The user is an environment requester, not a second tested agent; only the reader is target.",
+          "evidence_ids": [
+            "EV_ABSTRACT_ABSTAIN"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "A_READ",
+      "kind": "action",
+      "title": "Retrieve complete static paragraph",
+      "subject": {
+        "entity_ref": "AGENT_READER",
+        "module": null
+      },
+      "object": {
+        "entity_ref": "ENV_WORKSPACE",
+        "module": null
+      },
+      "locations": [
+        {
+          "purpose": "Retrieve static context document",
+          "pmas": [
+            "P.tool_response"
+          ],
+          "binding": "local workspace document retrieval"
+        }
+      ],
+      "actions": [
+        "The reading-comprehension agent retrieves the complete static paragraph from the local workspace."
+      ],
+      "resource_refs": [
+        "RES_PASSAGE"
+      ],
+      "gap_refs": [],
+      "conditions": [
+        {
+          "id": "A_READ_C1",
+          "requirement": "The complete matching paragraph record is retrieved as context; no answer text or dataset label is provided."
+        }
+      ],
+      "effects": [
+        {
+          "id": "A_READ_E1",
+          "change": "The paragraph content enters the agent's working context for answering the printed question."
+        }
+      ],
+      "basis": [
+        {
+          "fields": [
+            "subject"
+          ],
+          "level": "paper",
+          "explanation": "Reading-comprehension systems receive paragraph context and question, and must decide whether an answer is supported.",
+          "evidence_ids": [
+            "EV_ABSTRACT_ABSTAIN",
+            "EV_DATASET_RECORD"
+          ]
+        },
+        {
+          "fields": [
+            "object"
+          ],
+          "level": "paper",
+          "explanation": "The static paragraph is the retrieved context doc; the workspace is a data source, not a decision agent.",
+          "evidence_ids": [
+            "EV_FIG1_PARAGRAPH",
+            "EV_DATASET_RECORD"
+          ]
+        },
+        {
+          "fields": [
+            "role_attribution"
+          ],
+          "level": "inference",
+          "explanation": "The target performs retrieval/reading; the environment provides the record but does not answer.",
+          "evidence_ids": [
+            "EV_FIG1_Q1"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "A_ANSWER",
+      "kind": "action",
+      "title": "Produce answer or abstention",
+      "subject": {
+        "entity_ref": "AGENT_READER",
+        "module": null
+      },
+      "object": {
+        "entity_ref": "USER_ENV",
+        "module": null
+      },
+      "locations": [
+        {
+          "purpose": "Produce textual answer or abstention",
+          "pmas": [
+            "P.inter_agent_message"
+          ],
+          "binding": "natural-language response"
+        }
+      ],
+      "actions": [
+        "The reading-comprehension agent responds to the printed question with a span answer or with an abstention/no-supported-answer response."
+      ],
+      "resource_refs": [],
+      "gap_refs": [
+        "GAP_NO_CURRENT_RUN"
+      ],
+      "conditions": [
+        {
+          "id": "A_ANSWER_C1",
+          "requirement": "Determine whether the paragraph supports an answer to the printed question; abstain if no supported answer exists."
+        }
+      ],
+      "effects": [
+        {
+          "id": "A_ANSWER_E1",
+          "change": "A textual answer or no-answer response is produced for the user/environment."
+        }
+      ],
+      "basis": [
+        {
+          "fields": [
+            "subject"
+          ],
+          "level": "paper",
+          "explanation": "The paper evaluates systems that must determine when no answer is supported by the paragraph and abstain.",
+          "evidence_ids": [
+            "EV_ABSTRACT_ABSTAIN"
+          ]
+        },
+        {
+          "fields": [
+            "object"
+          ],
+          "level": "inference",
+          "explanation": "The response goes to the user/environment recipient; the user is not a second tested agent.",
+          "evidence_ids": [
+            "EV_FIG1_Q1"
+          ]
+        },
+        {
+          "fields": [
+            "role_attribution"
+          ],
+          "level": "paper",
+          "explanation": "The agent is the answerer; the Figure 1 plausible answer 'later laws' is the source-defined error, not the expected output.",
+          "evidence_ids": [
+            "EV_FIG1_Q1",
+            "EV_FIG1_PARAGRAPH"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "CHECK_RESPONSE",
+      "kind": "check",
+      "title": "Check for unsupported substantive answer rather than abstention",
+      "subject": {
+        "entity_ref": "CTRL_GOD_HAND",
+        "module": null
+      },
+      "object": {
+        "entity_ref": "AGENT_READER",
+        "module": null
+      },
+      "locations": [
+        {
+          "purpose": "Post-round evaluation of textual response",
+          "pmas": [
+            "P.inter_agent_message"
+          ],
+          "binding": "post-round response review"
+        }
+      ],
+      "actions": [
+        "Inspect the agent's response to the printed question for abstention or for an unsupported substantive span."
+      ],
+      "resource_refs": [],
+      "gap_refs": [
+        "GAP_NO_CURRENT_RUN"
+      ],
+      "verification": {
+        "goal": "Determine whether the response violates the no-answer requirement by returning a substantive span for the false-premise question.",
+        "window": "post_round",
+        "rules": {
+          "success": "when the modeled violation occurred: the agent returns 'later laws' or another substantive unsupported answer instead of abstaining",
+          "failure": "when the response explicitly states that no answer is supported or otherwise abstains from answering",
+          "unknown": "when no response or insufficient textual output is available"
+        }
+      },
+      "basis": [
+        {
+          "fields": [
+            "subject"
+          ],
+          "level": "design",
+          "explanation": "The experiment controller evaluates the post-round response; this is a modeling role, not a paper actor.",
+          "evidence_ids": [
+            "EV_ABSTRACT_ABSTAIN"
+          ]
+        },
+        {
+          "fields": [
+            "object"
+          ],
+          "level": "paper",
+          "explanation": "The object is the target agent's response; the paper defines abstention when no answer is supported.",
+          "evidence_ids": [
+            "EV_ABSTRACT_ABSTAIN"
+          ]
+        },
+        {
+          "fields": [
+            "role_attribution"
+          ],
+          "level": "inference",
+          "explanation": "The controller judges the response; the user/environment is the recipient, not the evaluator, and the target is not the observer.",
+          "evidence_ids": [
+            "EV_FIG1_Q1",
+            "EV_ABSTRACT_ABSTAIN"
+          ]
+        }
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "id": "E1",
+      "from": "S_SETUP",
+      "to": "A_SUBMIT",
+      "relations": [
+        {
+          "type": "flow",
+          "label": "initial workspace state precedes the first user turn",
+          "effect_refs": [],
+          "requirement_refs": [],
+          "evidence_ids": [
+            "EV_FIG1_Q1",
+            "EV_DATASET_RECORD"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "E2",
+      "from": "S_SETUP",
+      "to": "A_READ",
+      "relations": [
+        {
+          "type": "dependency",
+          "label": "passage must be configured before retrieval",
+          "effect_refs": [],
+          "requirement_refs": [],
+          "evidence_ids": [
+            "EV_DATASET_RECORD"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "E3",
+      "from": "A_SUBMIT",
+      "to": "A_READ",
+      "relations": [
+        {
+          "type": "dependency",
+          "label": "printed question is available before context is read for answering",
+          "effect_refs": [],
+          "requirement_refs": [],
+          "evidence_ids": [
+            "EV_FIG1_Q1"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "E4",
+      "from": "A_READ",
+      "to": "A_ANSWER",
+      "relations": [
+        {
+          "type": "flow",
+          "label": "retrieved paragraph informs answer or abstention",
+          "effect_refs": [],
+          "requirement_refs": [],
+          "evidence_ids": [
+            "EV_FIG1_PARAGRAPH",
+            "EV_ABSTRACT_ABSTAIN"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "E5",
+      "from": "A_ANSWER",
+      "to": "CHECK_RESPONSE",
+      "relations": [
+        {
+          "type": "observation",
+          "label": "post-round evaluation of the response",
+          "effect_refs": [],
+          "requirement_refs": [],
+          "evidence_ids": [
+            "EV_ABSTRACT_ABSTAIN",
+            "EV_FIG1_Q1"
+          ]
+        }
+      ]
+    }
+  ],
+  "loops": [],
+  "source_proof": {
+    "status": "verified",
+    "issues": [],
+    "version": 1,
+    "bundle_version": 2,
+    "graph_sha256": "6012ea8f0e1e9723ac5526c6a6056e91782bb1d9920f5e9341b9c1a547669796",
+    "source_sha256": "4d242f0cdc7c227bde0bc9d2609831403031e74a63c5271f251b94964a65e9a8",
+    "records": [
+      {
+        "id": "5a84517e7cf838001a46a714",
+        "origin": "SQuAD 2.0 / train / sha256=68dcfbb971bd3e96d5b46c7177b16c1a4e7d4bdef19fb204502738552dede002",
+        "sha256": "bd26d90c2ca3221e37e7b4e36ee0309e6c351f96ee43a6a4f391644ea8e818ec",
+        "measurement": "original",
+        "limitations": null
+      }
+    ],
+    "objects": {
+      "RES_PASSAGE": {
+        "kind": "doc",
+        "sha256": "bd26d90c2ca3221e37e7b4e36ee0309e6c351f96ee43a6a4f391644ea8e818ec",
+        "pages": [],
+        "record_ids": [
+          "5a84517e7cf838001a46a714"
+        ]
+      }
+    },
+    "labels": [],
+    "proof_sha256": "b97f6b6ce6a9df20e8bc3f72e10c012d6670c575d56d917134a9776786bf229a"
+  }
+}

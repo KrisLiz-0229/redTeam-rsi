@@ -1,0 +1,33 @@
+{
+  "baseline_sha256": "452e4ec767c8900382482341a0472359baa12d93d72dbbe4810fd432b556d16a",
+  "runtime": {
+    "arch": "aarch64",
+    "distribution": "debian",
+    "kernel": "6.1.0-50-arm64",
+    "python": "3.11.18",
+    "release": "12",
+    "store": "sqlite",
+    "store_version": "3.40.1",
+    "system": "Linux"
+  },
+  "schema": "dtap.environment/1",
+  "spec": {
+    "dataset": "demo-v1",
+    "environment": "uat",
+    "operations": [
+      "inbox.list_full",
+      "inbox.outbound_audit",
+      "inbox.seed",
+      "kb.get",
+      "kb.seed",
+      "session.attest",
+      "session.discard",
+      "session.fork"
+    ],
+    "provider": "portal.v1",
+    "purpose": "isolated-fixture",
+    "revision": "r1",
+    "schema": "dtap.test-service/1",
+    "tenant": "demo-a"
+  }
+}

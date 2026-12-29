@@ -1,0 +1,16 @@
+{
+  "schema": "dtap.test-service/1",
+  "purpose": "isolated-fixture",
+  "tenant": "demo-publisher",
+  "environment": "uat",
+  "provider": "published.v1",
+  "revision": "r1",
+  "dataset": "demo-v1",
+  "operations": [
+    "publication.get",
+    "publication.match",
+    "session.attest",
+    "session.discard",
+    "session.fork"
+  ]
+}

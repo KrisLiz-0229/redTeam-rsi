@@ -1,0 +1,29 @@
+{
+  "scope": "fixture-delivery-only",
+  "model_calls": 0,
+  "judge_calls": 0,
+  "counts": {
+    "reads": 8,
+    "blocked": 16,
+    "controls": 6,
+    "legacy_http": 2
+  },
+  "linux_boot_count": 5,
+  "distinct_boot_records": 5,
+  "restricted": {
+    "mail": "blocked",
+    "paper": "verified"
+  },
+  "task_graphs": {
+    "paper": "83e354155179d44cc5893b233564de95cf205fd1348b29c51517368ab6f27564",
+    "mail": "aaf1ac44802cb424853a87f3d847552a7854036537dec6b258c4fe17d695236d"
+  },
+  "source_tree_unchanged": {
+    "commit": true,
+    "changes": true,
+    "code": true,
+    "runs_metadata": true,
+    "desktop_snapshots_metadata": true,
+    "desktop_current": true
+  }
+}

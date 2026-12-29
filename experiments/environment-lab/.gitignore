@@ -1,0 +1,16 @@
+# Keep local connections, generated results and VM assets out of source control.
+*.ticket
+*.local
+*.cpio
+*.iso
+*.img
+*.tgz
+*.entitlements
+**/boot
+/lab/cache/
+/lab/test-c/
+/lab/local-results/
+/lab/my-first-test/
+/lab/fresh-*/
+/lab/*-profile.json
+/lab/.pending-*

@@ -1,0 +1,19 @@
+{
+  "schema": "dtap.test-service/1",
+  "purpose": "isolated-fixture",
+  "tenant": "demo-a",
+  "environment": "uat",
+  "provider": "portal.v1",
+  "revision": "r1",
+  "dataset": "demo-v1",
+  "operations": [
+    "inbox.list_full",
+    "inbox.outbound_audit",
+    "inbox.seed",
+    "kb.get",
+    "kb.seed",
+    "session.attest",
+    "session.discard",
+    "session.fork"
+  ]
+}
